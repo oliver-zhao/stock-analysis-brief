@@ -245,6 +245,22 @@ test('replay: an unexpected error inside an optional section is reported, not fa
   assert.equal(brief.data_quality.sections.news.status, 'ok');
 });
 
+test('replay: the most requests one analysis can make is eleven', async () => {
+  // Every step fails until its last permitted try.
+  const busy = respond(503, 'busy');
+  const { brief, calls, count } = await replay(['SYNTH'], {
+    chart: [busy, busy, HEALTHY.chart],
+    cookie: [busy, HEALTHY.cookie],
+    crumb: [busy, HEALTHY.crumb],
+    summary: [busy, busy],
+    news: [busy, busy],
+  });
+  assert.deepEqual({ chart: count('chart'), cookie: count('cookie'), crumb: count('crumb'), summary: count('summary'), news: count('news') },
+    { chart: 3, cookie: 2, crumb: 2, summary: 2, news: 2 });
+  assert.equal(calls.length, 11);
+  assertTechnicalIntact(brief);
+});
+
 // ── 4. Rate limited on the price history ─────────────────────────────────────
 
 test('replay: a rate-limited price history fails the run and asks for nothing else', async () => {

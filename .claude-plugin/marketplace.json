@@ -1,0 +1,16 @@
+{
+  "name": "stock-analysis-brief",
+  "description": "Single-stock analysis brief skill for AI coding agents.",
+  "owner": {
+    "name": "Oliver Zhao",
+    "url": "https://github.com/oliver-zhao"
+  },
+  "plugins": [
+    {
+      "name": "stock-analysis-brief",
+      "source": "./",
+      "description": "Analyse one listed stock and write a structured research brief: fundamentals, valuation, technical indicators, support and resistance, analyst consensus and news. US, Australian, Hong Kong and mainland China listings.",
+      "category": "finance"
+    }
+  ]
+}

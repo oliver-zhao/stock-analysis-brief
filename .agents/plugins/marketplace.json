@@ -1,0 +1,12 @@
+{
+  "name": "stock-analysis-brief",
+  "interface": { "displayName": "Stock Analysis Brief" },
+  "plugins": [
+    {
+      "name": "stock-analysis-brief",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Finance"
+    }
+  ]
+}

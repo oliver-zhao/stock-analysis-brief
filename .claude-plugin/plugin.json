@@ -1,0 +1,10 @@
+{
+  "name": "stock-analysis-brief",
+  "version": "0.1.0",
+  "description": "Analyse one listed stock and write a structured research brief: fundamentals, valuation, technical indicators, support and resistance, analyst consensus and news. US, Australian, Hong Kong and mainland China listings.",
+  "author": { "name": "Oliver Zhao", "url": "https://github.com/oliver-zhao" },
+  "homepage": "https://github.com/oliver-zhao/stock-analysis-brief",
+  "repository": "https://github.com/oliver-zhao/stock-analysis-brief",
+  "license": "MIT",
+  "keywords": ["stocks", "equity-research", "technical-analysis", "fundamentals", "asx", "hong-kong", "a-shares"]
+}
