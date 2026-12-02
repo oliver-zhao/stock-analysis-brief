@@ -372,7 +372,7 @@ test('the data pack notes missing analyst coverage and a reporting currency that
   const { brief } = await replay(['SYNTH'], { summary: respond(200, altered) });
   assert.equal(brief.analyst, null);
   assert.deepEqual(brief.data_quality.missing, [{ field: 'analyst', reason: 'the data source lists no analyst coverage for this symbol' }]);
-  assert.ok(brief.data_quality.notes.some((n) => n.includes('trade in USD') && n.includes('reports in CNY')));
+  assert.ok(brief.data_quality.notes.some((n) => n.includes('trade in USD') && n.includes('reports in CNY') && n.includes('price_to_sales')));
 
   const healthy = await replay(['SYNTH']);
   assert.ok(!healthy.brief.data_quality.notes.some((n) => n.includes('reports in')));

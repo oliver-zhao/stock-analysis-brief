@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 
 export const SCHEMA_VERSION = 1;
 
-const EXIT_CODES = {
+export const EXIT_CODES = {
   usage: 2,
   unsupported: 2,
   not_found: 3,
@@ -939,6 +939,14 @@ export function buildBrief(resolved, chart, { now = Math.floor(Date.now() / 1000
   if (meta.instrumentType && meta.instrumentType !== 'EQUITY') notes.push(`This instrument is of type ${meta.instrumentType}, not a common stock.`);
   if (resolved.market_source === 'default_us') notes.push('No market was given, so the code was treated as a US listing. Check the company name before relying on this data.');
 
+  // The source's open for a session in progress is sometimes a stale value
+  // outside the day's own range; do not pass that on.
+  const openUsable = last.open <= last.high && last.open >= last.low;
+  if (!openUsable) {
+    missing.push({ field: 'quote.open', reason: "the source's open lies outside the day's high-low range" });
+    missing.push({ field: 'quote.gap_pct', reason: 'needs a usable open' });
+  }
+
   const trend = emaTrend(last.close, ema20, ema50, ema200);
   const supports = buildLevels(last.close, [
     { value: bbLower, source: 'bollinger_lower' },
@@ -983,7 +991,7 @@ export function buildBrief(resolved, chart, { now = Math.floor(Date.now() / 1000
   if (fundamentalData) {
     const { currency, financial_currency: financialCurrency } = fundamentalData.fundamentals;
     if (currency && financialCurrency && currency !== financialCurrency) {
-      notes.push(`The shares trade in ${currency} but the company reports in ${financialCurrency}: revenue, cash, debt and cash-flow totals are in ${financialCurrency}. Price and market value are in ${currency}; the source does not label the currency of analyst targets.`);
+      notes.push(`The shares trade in ${currency} but the company reports in ${financialCurrency}: revenue, cash, debt and cash-flow totals are in ${financialCurrency}. Price and market value are in ${currency}; the source does not label the currency of analyst targets or per-share figures. price_to_sales, ev_to_revenue and ev_to_ebitda are given as the source computes them, which divides a ${currency} value by ${financialCurrency} totals, so they are not comparable with ordinary ratios.`);
     }
     const profitability = Object.values(fundamentalData.fundamentals.profitability), valuation = Object.values(fundamentalData.fundamentals.valuation);
     if ([...profitability, ...valuation].every((value) => value == null)) {
@@ -1012,10 +1020,10 @@ export function buildBrief(resolved, chart, { now = Math.floor(Date.now() / 1000
       previous_close: round(previous.close),
       change_abs: round(last.close - previous.close),
       change_pct: round((last.close / previous.close - 1) * 100, 2),
-      open: round(last.open),
+      open: openUsable ? round(last.open) : null,
       high: round(last.high),
       low: round(last.low),
-      gap_pct: round((last.open / previous.close - 1) * 100, 2),
+      gap_pct: openUsable ? round((last.open / previous.close - 1) * 100, 2) : null,
       volume: last.volume,
       average_volume_10d: round(averageVolume10, 0),
       average_volume_30d: round(averageVolume30, 0),
@@ -1077,7 +1085,7 @@ export function buildBrief(resolved, chart, { now = Math.floor(Date.now() / 1000
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
 
-const USAGE = `Usage: node stock.mjs <symbol> [--market us|au|hk|cn] [--no-fundamentals] [--no-news] [--compact]
+export const USAGE = `Usage: node stock.mjs <symbol> [--market us|au|hk|cn] [--no-fundamentals] [--no-news] [--compact]
 
 Examples:
   node stock.mjs AAPL

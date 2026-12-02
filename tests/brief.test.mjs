@@ -85,6 +85,23 @@ test('quote fields come from the last two bars', () => {
   assert.equal(brief.quote.volume, lastBar.volume);
 });
 
+test('an open outside the day\'s range is withheld, along with the gap computed from it', () => {
+  const bars = chart.bars.map((b) => ({ ...b }));
+  bars[bars.length - 1].open = bars.at(-1).low - 5;
+  const pack = stock.buildBrief(RESOLVED, { ...chart, bars }, { now: AFTER_CLOSE });
+  assert.equal(pack.quote.open, null);
+  assert.equal(pack.quote.gap_pct, null);
+  assert.deepEqual(pack.data_quality.missing.map((m) => m.field), ['quote.open', 'quote.gap_pct']);
+  // Nothing else depends on the open.
+  assert.deepEqual(pack.indicators, brief.indicators);
+  assert.deepEqual(pack.technical_score, brief.technical_score);
+  bars[bars.length - 1].open = bars.at(-1).high + 0.01;
+  assert.equal(stock.buildBrief(RESOLVED, { ...chart, bars }, { now: AFTER_CLOSE }).quote.open, null);
+  bars[bars.length - 1].open = bars.at(-1).high;
+  assert.equal(stock.buildBrief(RESOLVED, { ...chart, bars }, { now: AFTER_CLOSE }).quote.open, bars.at(-1).high);
+  assert.notEqual(brief.quote.open, null);
+});
+
 test('volume averages exclude the latest bar', () => {
   const volumes = chart.bars.map((b) => b.volume);
   const mean = (n) => volumes.slice(-n - 1, -1).reduce((a, b) => a + b, 0) / n;
