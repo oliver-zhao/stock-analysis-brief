@@ -1,0 +1,86 @@
+{
+  "quoteSummary": {
+    "result": [
+      {
+        "assetProfile": {
+          "country": "Testland",
+          "website": "https://synthetic.example",
+          "industry": "Test Equipment",
+          "sector": "Technology",
+          "longBusinessSummary": "Synthetic Test Company makes made-up products for unit tests. Nothing in this file describes a real company.",
+          "fullTimeEmployees": 1234,
+          "companyOfficers": [],
+          "maxAge": 86400
+        },
+        "summaryDetail": {
+          "maxAge": 1,
+          "dividendRate": { "raw": 1.2, "fmt": "1.20" },
+          "dividendYield": { "raw": 0.0125, "fmt": "1.25%" },
+          "exDividendDate": { "raw": 1717200000, "fmt": "2024-06-01" },
+          "payoutRatio": { "raw": 0.3, "fmt": "30.00%" },
+          "beta": { "raw": 1.234, "fmt": "1.23" },
+          "trailingPE": { "raw": 20.456, "fmt": "20.46" },
+          "forwardPE": { "raw": 18.2, "fmt": "18.20" },
+          "marketCap": { "raw": 5000000000, "fmt": "5B", "longFmt": "5,000,000,000" },
+          "priceToSalesTrailing12Months": { "raw": 2.5, "fmt": "2.50" },
+          "currency": "USD"
+        },
+        "defaultKeyStatistics": {
+          "maxAge": 1,
+          "enterpriseValue": { "raw": 5400000000, "fmt": "5.4B", "longFmt": "5,400,000,000" },
+          "forwardPE": { "raw": 18.1, "fmt": "18.10" },
+          "floatShares": { "raw": 45000000, "fmt": "45M", "longFmt": "45,000,000" },
+          "sharesOutstanding": { "raw": 50000000, "fmt": "50M", "longFmt": "50,000,000" },
+          "heldPercentInsiders": { "raw": 0.05, "fmt": "5.00%" },
+          "heldPercentInstitutions": { "raw": 0.6, "fmt": "60.00%" },
+          "shortPercentOfFloat": { "raw": 0.021, "fmt": "2.10%" },
+          "bookValue": { "raw": 25.5, "fmt": "25.50" },
+          "priceToBook": { "raw": 3.9216, "fmt": "3.92" },
+          "lastFiscalYearEnd": { "raw": 1703980800, "fmt": "2023-12-31" },
+          "mostRecentQuarter": { "raw": 1711843200, "fmt": "2024-03-31" },
+          "trailingEps": { "raw": 4.89, "fmt": "4.89" },
+          "forwardEps": { "raw": 5.5, "fmt": "5.50" },
+          "pegRatio": {},
+          "enterpriseToRevenue": { "raw": 2.7, "fmt": "2.70" },
+          "enterpriseToEbitda": { "raw": 12.3456, "fmt": "12.35" }
+        },
+        "price": {
+          "maxAge": 1,
+          "symbol": "SYNTH",
+          "longName": "Synthetic Test Company",
+          "currency": "USD",
+          "marketCap": { "raw": 5000000000, "fmt": "5B", "longFmt": "5,000,000,000" }
+        },
+        "financialData": {
+          "maxAge": 86400,
+          "currentPrice": { "raw": 100, "fmt": "100.00" },
+          "targetHighPrice": { "raw": 150, "fmt": "150.00" },
+          "targetLowPrice": { "raw": 80, "fmt": "80.00" },
+          "targetMeanPrice": { "raw": 120.25, "fmt": "120.25" },
+          "targetMedianPrice": { "raw": 118, "fmt": "118.00" },
+          "recommendationMean": { "raw": 2.1234, "fmt": "2.12" },
+          "recommendationKey": "buy",
+          "numberOfAnalystOpinions": { "raw": 12, "fmt": "12", "longFmt": "12" },
+          "totalCash": { "raw": 800000000, "fmt": "800M", "longFmt": "800,000,000" },
+          "ebitda": { "raw": 437000000, "fmt": "437M", "longFmt": "437,000,000" },
+          "totalDebt": { "raw": 1200000000, "fmt": "1.2B", "longFmt": "1,200,000,000" },
+          "quickRatio": { "raw": 0.954, "fmt": "0.95" },
+          "currentRatio": { "raw": 1.456, "fmt": "1.46" },
+          "totalRevenue": { "raw": 2000000000, "fmt": "2B", "longFmt": "2,000,000,000" },
+          "debtToEquity": { "raw": 94.118, "fmt": "94.12%" },
+          "returnOnAssets": { "raw": 0.081, "fmt": "8.10%" },
+          "returnOnEquity": { "raw": 0.19234, "fmt": "19.23%" },
+          "freeCashflow": { "raw": 150000000, "fmt": "150M", "longFmt": "150,000,000" },
+          "operatingCashflow": { "raw": 300000000, "fmt": "300M", "longFmt": "300,000,000" },
+          "earningsGrowth": { "raw": -0.052, "fmt": "-5.20%" },
+          "revenueGrowth": { "raw": 0.117, "fmt": "11.70%" },
+          "grossMargins": { "raw": 0.4567, "fmt": "45.67%" },
+          "operatingMargins": { "raw": 0.2, "fmt": "20.00%" },
+          "profitMargins": { "raw": 0.1226, "fmt": "12.26%" },
+          "financialCurrency": "USD"
+        }
+      }
+    ],
+    "error": null
+  }
+}

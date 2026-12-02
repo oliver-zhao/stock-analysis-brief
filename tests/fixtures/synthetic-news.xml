@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<rss version="2.0">
+    <channel>
+        <copyright>Synthetic feed for unit tests. No real headlines.</copyright>
+        <description>Latest Financial News for SYNTH</description>
+        <title>Test feed: SYNTH News</title>
+        <link>https://news.example/q/h?s=SYNTH</link>
+        <item>
+            <description>Synthetic Test Company said its made-up quarter was fine &amp; dandy.</description>
+            <guid isPermaLink="false">00000000-0000-0000-0000-000000000001</guid>
+            <link>https://www.news.example/articles/synth-quarter.html?.tsrc=rss&amp;page=2</link>
+            <pubDate>__D1__</pubDate>
+            <title>Synthetic Test Company&#39;s quarter &lt;beats&gt; &quot;nothing&quot;</title>
+        </item>
+        <item>
+            <description><![CDATA[<p>Analysts at <b>Nobody &amp; Co</b> raised their made-up target.</p>]]></description>
+            <link>https://wire.example/2/target-raised</link>
+            <pubDate>__D2__</pubDate>
+            <title><![CDATA[Made-up target raised for SYNTH & friends]]></title>
+        </item>
+        <item>
+            <description>Duplicate of the first headline from another outlet.</description>
+            <link>https://other.example/dup</link>
+            <pubDate>__D3__</pubDate>
+            <title>SYNTHETIC TEST COMPANY&#39;S QUARTER &lt;BEATS&gt; &quot;NOTHING&quot;</title>
+        </item>
+        <item>
+            <description>Old made-up headline.</description>
+            <link>https://www.news.example/articles/old.html</link>
+            <pubDate>__D4__</pubDate>
+            <title>An old made-up headline about test markets</title>
+        </item>
+        <item>
+            <description>This one has no date and is skipped.</description>
+            <link>https://www.news.example/articles/undated.html</link>
+            <title>Undated headline</title>
+        </item>
+        <item>
+            <description>This one has no title and is skipped.</description>
+            <link>https://www.news.example/articles/untitled.html</link>
+            <pubDate>__D2__</pubDate>
+        </item>
+        <item>
+            <description>Headline with a link that is not a web address</description>
+            <link>javascript:alert(1)</link>
+            <pubDate>__D5__</pubDate>
+            <title>Headline with a link that is not a web address</title>
+        </item>
+    </channel>
+</rss>

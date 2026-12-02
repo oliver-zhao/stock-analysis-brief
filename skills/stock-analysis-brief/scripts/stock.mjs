@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // stock-analysis-brief: data script.
 //
-// Fetches daily bars for one stock and prints a JSON data pack with locally
-// computed technical indicators. No dependencies; needs Node.js 18 or newer.
+// Fetches daily bars, fundamentals and news headlines for one stock and prints
+// a JSON data pack with locally computed technical indicators. No
+// dependencies; needs Node.js 18 or newer.
 //
-// Network: query1.finance.yahoo.com and query2.finance.yahoo.com only.
-// The script reads no environment variables, writes no files and starts no
-// child processes.
+// Network: query1.finance.yahoo.com, query2.finance.yahoo.com, fc.yahoo.com
+// and feeds.finance.yahoo.com only. The script reads no environment variables,
+// writes no files and starts no child processes.
 //
-// Usage: node stock.mjs <symbol> [--market us|au|hk|cn] [--compact]
+// Usage: node stock.mjs <symbol> [--market us|au|hk|cn] [--no-fundamentals] [--no-news] [--compact]
 
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +22,7 @@ const EXIT_CODES = {
   not_found: 3,
   network: 4,
   rate_limited: 4,
+  auth: 4,
   insufficient_data: 5,
 };
 
@@ -183,43 +185,65 @@ const TIMEOUT_MS = 15000;
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * GET a JSON document, rotating host and user agent across up to three tries.
- * A "not found" answer is final and is not retried.
+ * GET with retries. `urlFor(attempt)` gives the URL of each try and
+ * `read(response)` turns an answer into the result; if `read` throws, the
+ * try counts as failed. A "not found" answer is final and is not retried.
+ * With `anyStatus`, answers other than "too many requests" go to `read`
+ * whatever their status.
  */
-export async function getJson(path, { fetchImpl = globalThis.fetch, sleep = defaultSleep } = {}) {
+export async function request(urlFor, { attempts = ATTEMPTS, headers = {}, anyStatus = false, read, fetchImpl = globalThis.fetch, sleep = defaultSleep } = {}) {
   let lastError = new BriefError('network', 'Request failed.');
-  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     if (attempt > 0) await sleep(500 * 3 ** (attempt - 1));
-    const url = `https://${HOSTS[attempt % HOSTS.length]}${path}`;
-    const userAgent = USER_AGENTS[attempt < 2 ? 0 : 1];
+    const url = urlFor(attempt);
+    const host = new URL(url).host;
     let response;
     try {
       response = await fetchImpl(url, {
-        headers: { 'User-Agent': userAgent, Accept: 'application/json' },
+        headers: { 'User-Agent': USER_AGENTS[attempt < 2 ? 0 : 1], ...headers },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
     } catch (cause) {
-      lastError = new BriefError('network', `Could not reach ${HOSTS[attempt % HOSTS.length]}: ${cause?.message ?? cause}`);
+      lastError = new BriefError('network', `Could not reach ${host}: ${cause?.message ?? cause}`);
       continue;
-    }
-    if (response.status === 404) {
-      throw new BriefError('not_found', 'The data source has no such symbol.');
     }
     if (response.status === 429) {
       lastError = new BriefError('rate_limited', 'The data source is rate limiting requests. Try again in a minute.');
       continue;
     }
-    if (!response.ok) {
-      lastError = new BriefError('network', `The data source answered HTTP ${response.status}.`);
-      continue;
+    if (!anyStatus) {
+      if (response.status === 404) throw new BriefError('not_found', 'The data source has no such symbol.');
+      if (response.status === 401 || response.status === 403) {
+        lastError = new BriefError('auth', `The data source refused the request (HTTP ${response.status}).`);
+        continue;
+      }
+      if (!response.ok) {
+        lastError = new BriefError('network', `The data source answered HTTP ${response.status}.`);
+        continue;
+      }
     }
     try {
-      return await response.json();
-    } catch {
-      lastError = new BriefError('network', 'The data source returned something that is not JSON.');
+      return await read(response);
+    } catch (cause) {
+      lastError = cause instanceof BriefError ? cause : new BriefError('network', `${host} returned something unexpected: ${cause?.message ?? cause}`);
     }
   }
   throw lastError;
+}
+
+const readJson = async (response) => {
+  try {
+    return await response.json();
+  } catch {
+    throw new BriefError('network', 'The data source returned something that is not JSON.');
+  }
+};
+
+/** GET a JSON document from the quote hosts, rotating host across up to three tries. */
+export async function getJson(path, options = {}) {
+  return request((attempt) => `https://${HOSTS[attempt % HOSTS.length]}${path}`, {
+    ...options, headers: { Accept: 'application/json', ...options.headers }, read: readJson,
+  });
 }
 
 /** Five years of daily bars. Five years so the 200-day EMA is fully warmed up. */
@@ -562,20 +586,278 @@ export function technicalScore({ trend, macdHistogram, rsiValue, adxValue, plusD
   return { score: round(score, 3), label, components, method: 'equal_weight_average' };
 }
 
+// ── Fundamentals ─────────────────────────────────────────────────────────────
+
+const SUMMARY_MODULES = 'price,summaryDetail,defaultKeyStatistics,financialData,assetProfile';
+
+/** Cookie pairs ("name=value") from a response's Set-Cookie headers. */
+export function cookiePairs(headers) {
+  let lines = typeof headers?.getSetCookie === 'function' ? headers.getSetCookie() : null;
+  if (!lines || lines.length === 0) {
+    // Older runtimes only expose the headers joined by commas; split where a
+    // new "name=" starts, which leaves the commas inside dates alone.
+    const joined = headers?.get?.('set-cookie');
+    lines = joined ? joined.split(/,\s*(?=[^;,=\s]+=)/) : [];
+  }
+  return lines.map((line) => line.split(';')[0].trim()).filter((pair) => pair.includes('='));
+}
+
+/**
+ * Fundamentals need a session: a cookie, then a "crumb" token issued for that
+ * cookie. Three requests when all goes well. Returns the raw summary object.
+ */
+export async function fetchFundamentals(symbol, options = {}) {
+  const cookie = await request(() => 'https://fc.yahoo.com/', {
+    ...options,
+    attempts: 2,
+    anyStatus: true, // this page answers "not found" yet still sets the cookie
+    read: async (response) => {
+      const pairs = cookiePairs(response.headers);
+      if (pairs.length === 0) throw new BriefError('auth', 'The data source did not issue a session cookie.');
+      return pairs.join('; ');
+    },
+  });
+  const crumb = await request(() => 'https://query2.finance.yahoo.com/v1/test/getcrumb', {
+    ...options,
+    attempts: 2,
+    headers: { Cookie: cookie },
+    read: async (response) => {
+      const text = (await response.text()).trim();
+      if (!text || text.length > 64 || /[\s<{]/.test(text)) throw new BriefError('auth', 'The data source did not issue a session token.');
+      return text;
+    },
+  });
+  const path = `/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=${SUMMARY_MODULES}&crumb=${encodeURIComponent(crumb)}`;
+  const json = await request(() => `https://query2.finance.yahoo.com${path}`, {
+    ...options,
+    attempts: 2,
+    headers: { Accept: 'application/json', Cookie: cookie },
+    read: readJson,
+  });
+  const result = json?.quoteSummary?.result?.[0];
+  if (!result || typeof result !== 'object') {
+    const description = json?.quoteSummary?.error?.description;
+    throw new BriefError('network', description ? `The data source reported an error: ${description}` : 'The data source returned an unexpected response.');
+  }
+  return result;
+}
+
+// Values arrive either bare or wrapped as { raw, fmt }.
+const rawOf = (x) => {
+  const value = x != null && typeof x === 'object' ? x.raw : x;
+  return isNum(value) ? value : null;
+};
+const textOf = (x) => (typeof x === 'string' && x.trim() ? x.trim() : null);
+const pctOf = (x) => { const value = rawOf(x); return value == null ? null : round(value * 100, 2); };
+const dateOf = (x) => { const value = rawOf(x); return value == null ? null : new Date(value * 1000).toISOString().slice(0, 10); };
+const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
+
+/**
+ * Raw summary → { profile, fundamentals, analyst }. Anything the source does
+ * not give is null; nothing is estimated. Fields ending in _pct are percent.
+ * `analyst` is null when no analyst covers the stock.
+ */
+export function parseFundamentals(result) {
+  const price = result?.price ?? {}, detail = result?.summaryDetail ?? {}, stats = result?.defaultKeyStatistics ?? {};
+  const fin = result?.financialData ?? {}, asset = result?.assetProfile ?? {};
+  const summary = textOf(asset.longBusinessSummary);
+
+  const profile = {
+    sector: textOf(asset.sector),
+    industry: textOf(asset.industry),
+    country: textOf(asset.country),
+    employees: rawOf(asset.fullTimeEmployees),
+    website: textOf(asset.website),
+    summary: summary ? clip(summary, 600) : null,
+  };
+  const fundamentals = {
+    currency: textOf(price.currency) ?? textOf(detail.currency),
+    financial_currency: textOf(fin.financialCurrency),
+    market_cap: rawOf(price.marketCap) ?? rawOf(detail.marketCap),
+    enterprise_value: rawOf(stats.enterpriseValue),
+    valuation: {
+      trailing_pe: round(rawOf(detail.trailingPE), 2),
+      forward_pe: round(rawOf(detail.forwardPE) ?? rawOf(stats.forwardPE), 2),
+      peg_ratio: round(rawOf(stats.pegRatio), 2),
+      price_to_book: round(rawOf(stats.priceToBook), 2),
+      price_to_sales: round(rawOf(detail.priceToSalesTrailing12Months), 2),
+      ev_to_ebitda: round(rawOf(stats.enterpriseToEbitda), 2),
+      ev_to_revenue: round(rawOf(stats.enterpriseToRevenue), 2),
+      trailing_eps: round(rawOf(stats.trailingEps), 4),
+      forward_eps: round(rawOf(stats.forwardEps), 4),
+      book_value_per_share: round(rawOf(stats.bookValue), 4),
+    },
+    profitability: {
+      gross_margin_pct: pctOf(fin.grossMargins),
+      operating_margin_pct: pctOf(fin.operatingMargins),
+      profit_margin_pct: pctOf(fin.profitMargins),
+      return_on_equity_pct: pctOf(fin.returnOnEquity),
+      return_on_assets_pct: pctOf(fin.returnOnAssets),
+    },
+    growth: {
+      revenue_growth_yoy_pct: pctOf(fin.revenueGrowth),
+      earnings_growth_yoy_pct: pctOf(fin.earningsGrowth),
+    },
+    financial_health: {
+      total_revenue: rawOf(fin.totalRevenue),
+      ebitda: rawOf(fin.ebitda),
+      free_cash_flow: rawOf(fin.freeCashflow),
+      operating_cash_flow: rawOf(fin.operatingCashflow),
+      total_cash: rawOf(fin.totalCash),
+      total_debt: rawOf(fin.totalDebt),
+      debt_to_equity_pct: round(rawOf(fin.debtToEquity), 2), // the source already gives percent
+      current_ratio: round(rawOf(fin.currentRatio), 2),
+      quick_ratio: round(rawOf(fin.quickRatio), 2),
+    },
+    dividend: {
+      rate: round(rawOf(detail.dividendRate), 4),
+      yield_pct: pctOf(detail.dividendYield),
+      payout_ratio_pct: pctOf(detail.payoutRatio),
+      ex_dividend_date: dateOf(detail.exDividendDate),
+    },
+    ownership: {
+      shares_outstanding: rawOf(stats.sharesOutstanding),
+      float_shares: rawOf(stats.floatShares),
+      held_by_insiders_pct: pctOf(stats.heldPercentInsiders),
+      held_by_institutions_pct: pctOf(stats.heldPercentInstitutions),
+      short_pct_of_float: pctOf(stats.shortPercentOfFloat),
+      beta: round(rawOf(detail.beta) ?? rawOf(stats.beta), 2),
+    },
+    reporting: {
+      most_recent_quarter: dateOf(stats.mostRecentQuarter),
+      last_fiscal_year_end: dateOf(stats.lastFiscalYearEnd),
+    },
+  };
+
+  const analystCount = rawOf(fin.numberOfAnalystOpinions);
+  const recommendation = textOf(fin.recommendationKey);
+  const hasAnalysts = (analystCount != null && analystCount > 0) || rawOf(fin.targetMeanPrice) != null;
+  const analyst = hasAnalysts ? {
+    analyst_count: analystCount,
+    recommendation: recommendation && recommendation !== 'none' ? recommendation : null,
+    recommendation_mean: round(rawOf(fin.recommendationMean), 2), // 1 = strong buy … 5 = strong sell
+    target_mean: round(rawOf(fin.targetMeanPrice), 4),
+    target_median: round(rawOf(fin.targetMedianPrice), 4),
+    target_high: round(rawOf(fin.targetHighPrice), 4),
+    target_low: round(rawOf(fin.targetLowPrice), 4),
+  } : null;
+
+  return { profile, fundamentals, analyst };
+}
+
+// ── News ─────────────────────────────────────────────────────────────────────
+
+const NEWS_REGION = { us: 'region=US&lang=en-US', au: 'region=AU&lang=en-AU', hk: 'region=HK&lang=en-HK', cn: 'region=US&lang=en-US' };
+const NEWS_LIMIT = 10;
+
+/** The headline feed for one symbol, as XML text. One request. */
+export async function fetchNews(symbol, market, options = {}) {
+  const url = `https://feeds.finance.yahoo.com/rss/2.0/headline?s=${encodeURIComponent(symbol)}&${NEWS_REGION[market] ?? NEWS_REGION.us}`;
+  return request(() => url, {
+    ...options,
+    attempts: 2,
+    headers: { Accept: 'application/rss+xml, application/xml, text/xml' },
+    read: async (response) => {
+      const text = await response.text();
+      if (!/<rss[\s>]/i.test(text)) throw new BriefError('network', 'The news feed returned something that is not a feed.');
+      return text;
+    },
+  });
+}
+
+const XML_ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+function decodeXml(text) {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, name) => {
+    if (name[0] === '#') {
+      const code = /^#x/i.test(name) ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    }
+    return XML_ENTITIES[name.toLowerCase()] ?? whole;
+  });
+}
+/**
+ * Text of the first <tag> in a fragment, with CDATA unwrapped or entities
+ * decoded. With `html`, the text is treated as HTML and its markup removed.
+ */
+function xmlText(fragment, tag, { html = false } = {}) {
+  const match = fragment.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i'));
+  if (!match) return null;
+  const inner = match[1].trim();
+  const cdata = inner.match(/^<!\[CDATA\[([\s\S]*)\]\]>$/);
+  let text = cdata ? cdata[1] : decodeXml(inner);
+  if (html) text = decodeXml(text.replace(/<[^>]*>/g, ' '));
+  return text.replace(/\s+/g, ' ').trim() || null;
+}
+
+/**
+ * Feed XML → headlines, newest first, at most ten. Items without a title or a
+ * readable date are skipped, and repeated titles are kept once. Times are
+ * given in UTC and in the exchange's local time.
+ */
+export function parseNews(xml, { now = Math.floor(Date.now() / 1000), gmtOffsetSeconds = 0 } = {}) {
+  const seen = new Set();
+  const items = [];
+  for (const [, fragment] of String(xml).matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)) {
+    const title = xmlText(fragment, 'title');
+    const published = Date.parse(xmlText(fragment, 'pubDate') ?? '');
+    if (!title || Number.isNaN(published)) continue;
+    const key = title.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let url = null, publisher = null;
+    try {
+      const parsed = new URL(xmlText(fragment, 'link') ?? '');
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        parsed.searchParams.delete('.tsrc');
+        url = parsed.toString();
+        publisher = parsed.hostname.replace(/^www\./, '');
+      }
+    } catch { /* no usable link */ }
+    const seconds = Math.floor(published / 1000);
+    const summary = xmlText(fragment, 'description', { html: true });
+    items.push({
+      title,
+      publisher,
+      published_at: new Date(published).toISOString(),
+      published_local: new Date((seconds + gmtOffsetSeconds) * 1000).toISOString().slice(0, 16).replace('T', ' '),
+      age_hours: round((now - seconds) / 3600, 1),
+      url,
+      summary: summary && summary !== title ? clip(summary, 300) : null,
+    });
+  }
+  items.sort((a, b) => (a.published_at < b.published_at ? 1 : a.published_at > b.published_at ? -1 : 0));
+  const kept = items.slice(0, NEWS_LIMIT);
+  return {
+    count: kept.length,
+    count_last_72h: kept.filter((item) => item.age_hours <= 72).length,
+    caveat: 'Headlines come from the feed for this symbol; some are about the wider market or other companies.',
+    items: kept,
+  };
+}
+
 // ── Data pack ────────────────────────────────────────────────────────────────
 
 const MIN_BARS = 60;
 const DAY = 86400;
 
-/**
- * Build the JSON data pack from a resolved symbol and a parsed chart.
- * `now` (Unix seconds) is a parameter so tests are deterministic.
- */
-export function buildBrief(resolved, chart, { now = Math.floor(Date.now() / 1000) } = {}) {
-  const { meta, bars } = chart;
+function assertEnoughBars(resolved, bars) {
   if (bars.length < MIN_BARS) {
     throw new BriefError('insufficient_data', `Only ${bars.length} daily bars are available for ${resolved.symbol}; at least ${MIN_BARS} are needed.`);
   }
+}
+
+/**
+ * Build the JSON data pack from a resolved symbol and a parsed chart.
+ * `now` (Unix seconds) is a parameter so tests are deterministic.
+ *
+ * `fundamentals` and `news` are the outcomes of the optional fetches:
+ * { ok: true, data } or { ok: false, code, message }; leave them out when the
+ * section was not asked for. A failed section never fails the data pack; it
+ * comes out as null with the reason in data_quality.sections.
+ */
+export function buildBrief(resolved, chart, { now = Math.floor(Date.now() / 1000), fundamentals, news } = {}) {
+  const { meta, bars } = chart;
+  assertEnoughBars(resolved, bars);
   const missing = [];
   const notes = [];
   const lastIndex = bars.length - 1;
@@ -677,6 +959,38 @@ export function buildBrief(resolved, chart, { now = Math.floor(Date.now() / 1000
     { value: ema20, source: 'ema20' },
   ], 'resistance');
 
+  const sections = { technical: { status: 'ok' } };
+  const section = (name, outcome) => {
+    if (!outcome) { sections[name] = { status: 'not_requested' }; return null; }
+    if (!outcome.ok) { sections[name] = { status: 'unavailable', reason_code: outcome.code, reason: outcome.message }; return null; }
+    sections[name] = { status: 'ok' };
+    return outcome.data;
+  };
+  const fundamentalData = section('fundamentals', fundamentals);
+  const newsData = section('news', news);
+  if (newsData && newsData.count === 0) sections.news = { status: 'empty', reason: 'The feed has no headlines for this symbol.' };
+  if (newsData && newsData.count > 0 && newsData.count_last_72h === 0) {
+    notes.push(`No headline is from the last 72 hours; the newest is ${Math.round(newsData.items[0].age_hours / 24)} days old.`);
+  }
+
+  let analyst = fundamentalData?.analyst ?? null;
+  if (analyst) {
+    const upside = (target) => (target == null ? null : round((target / last.close - 1) * 100, 2));
+    analyst = { ...analyst, target_mean_vs_price_pct: upside(analyst.target_mean), target_high_vs_price_pct: upside(analyst.target_high), target_low_vs_price_pct: upside(analyst.target_low) };
+  } else if (fundamentalData) {
+    missing.push({ field: 'analyst', reason: 'the data source lists no analyst coverage for this symbol' });
+  }
+  if (fundamentalData) {
+    const { currency, financial_currency: financialCurrency } = fundamentalData.fundamentals;
+    if (currency && financialCurrency && currency !== financialCurrency) {
+      notes.push(`The shares trade in ${currency} but the company reports in ${financialCurrency}: revenue, cash, debt and cash-flow totals are in ${financialCurrency}. Price and market value are in ${currency}; the source does not label the currency of analyst targets.`);
+    }
+    const profitability = Object.values(fundamentalData.fundamentals.profitability), valuation = Object.values(fundamentalData.fundamentals.valuation);
+    if ([...profitability, ...valuation].every((value) => value == null)) {
+      notes.push('The data source returned no valuation or profitability figures for this symbol.');
+    }
+  }
+
   return {
     schema_version: SCHEMA_VERSION,
     resolved: {
@@ -745,8 +1059,13 @@ export function buildBrief(resolved, chart, { now = Math.floor(Date.now() / 1000
     technical_score: technicalScore({
       trend, macdHistogram, rsiValue: rsi14, adxValue: adx14, plusDI, minusDI, stochK, stochD, cmfValue: cmf20,
     }),
+    profile: fundamentalData?.profile ?? null,
+    fundamentals: fundamentalData?.fundamentals ?? null,
+    analyst,
+    news: newsData,
     data_quality: {
-      source: 'Yahoo Finance daily bars',
+      source: 'Yahoo Finance',
+      sections,
       price_adjustment: 'split-adjusted, not dividend-adjusted',
       bars: bars.length,
       first_bar_date: bars[0].date,
@@ -758,7 +1077,7 @@ export function buildBrief(resolved, chart, { now = Math.floor(Date.now() / 1000
 
 // ── CLI ──────────────────────────────────────────────────────────────────────
 
-const USAGE = `Usage: node stock.mjs <symbol> [--market us|au|hk|cn] [--compact]
+const USAGE = `Usage: node stock.mjs <symbol> [--market us|au|hk|cn] [--no-fundamentals] [--no-news] [--compact]
 
 Examples:
   node stock.mjs AAPL
@@ -767,11 +1086,13 @@ Examples:
   node stock.mjs 600519                 (or 600519.SS, SSE:600519)`;
 
 export function parseArgs(argv) {
-  const options = { symbol: null, market: null, compact: false, help: false };
+  const options = { symbol: null, market: null, compact: false, help: false, fundamentals: true, news: true };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === '--help' || arg === '-h') options.help = true;
     else if (arg === '--compact') options.compact = true;
+    else if (arg === '--no-fundamentals') options.fundamentals = false;
+    else if (arg === '--no-news') options.news = false;
     else if (arg === '--market' || arg === '-m') {
       if (i + 1 >= argv.length) throw new BriefError('usage', '--market needs a value.');
       options.market = argv[++i];
@@ -797,7 +1118,25 @@ export async function run(argv, { fetchImpl, sleep, now } = {}) {
     }
     throw error;
   }
-  const brief = buildBrief(resolved, parseChart(json), { now });
+  const chart = parseChart(json);
+  assertEnoughBars(resolved, chart.bars); // before spending requests on the optional sections
+
+  // The optional sections: a failure in one is reported, never fatal.
+  const attempt = async (wanted, work) => {
+    if (!wanted) return undefined;
+    try {
+      return { ok: true, data: await work() };
+    } catch (error) {
+      if (error instanceof BriefError) return { ok: false, code: error.code, message: error.message };
+      return { ok: false, code: 'internal', message: `Unexpected error: ${error?.message ?? error}` };
+    }
+  };
+  const gmtOffsetSeconds = isNum(chart.meta.gmtoffset) ? chart.meta.gmtoffset : 0;
+  const [fundamentals, news] = await Promise.all([
+    attempt(options.fundamentals, async () => parseFundamentals(await fetchFundamentals(resolved.symbol, { fetchImpl, sleep }))),
+    attempt(options.news, async () => parseNews(await fetchNews(resolved.symbol, resolved.market, { fetchImpl, sleep }), { now, gmtOffsetSeconds })),
+  ]);
+  const brief = buildBrief(resolved, chart, { now, fundamentals, news });
   return { brief, compact: options.compact };
 }
 

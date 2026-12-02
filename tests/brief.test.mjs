@@ -34,7 +34,8 @@ function assertBriefError(fn, code, text) {
 
 test('the data pack has the documented top-level sections', () => {
   assert.deepEqual(Object.keys(brief), [
-    'schema_version', 'resolved', 'quote', 'indicators', 'signals', 'levels', 'technical_score', 'data_quality',
+    'schema_version', 'resolved', 'quote', 'indicators', 'signals', 'levels', 'technical_score',
+    'profile', 'fundamentals', 'analyst', 'news', 'data_quality',
   ]);
   assert.equal(brief.schema_version, stock.SCHEMA_VERSION);
 });
@@ -470,9 +471,12 @@ test('getJson does not retry a "not found" answer', async () => {
 // ── run and the command line ─────────────────────────────────────────────────
 
 test('parseArgs', () => {
-  assert.deepEqual(stock.parseArgs(['AAPL']), { symbol: 'AAPL', market: null, compact: false, help: false });
-  assert.deepEqual(stock.parseArgs(['700', '--market', 'hk', '--compact']), { symbol: '700', market: 'hk', compact: true, help: false });
-  assert.deepEqual(stock.parseArgs(['-m', 'au', 'BHP']), { symbol: 'BHP', market: 'au', compact: false, help: false });
+  const defaults = { compact: false, help: false, fundamentals: true, news: true };
+  assert.deepEqual(stock.parseArgs(['AAPL']), { ...defaults, symbol: 'AAPL', market: null });
+  assert.deepEqual(stock.parseArgs(['700', '--market', 'hk', '--compact']), { ...defaults, symbol: '700', market: 'hk', compact: true });
+  assert.deepEqual(stock.parseArgs(['-m', 'au', 'BHP']), { ...defaults, symbol: 'BHP', market: 'au' });
+  assert.deepEqual(stock.parseArgs(['BHP', '--no-news']), { ...defaults, symbol: 'BHP', market: null, news: false });
+  assert.deepEqual(stock.parseArgs(['--no-fundamentals', 'BHP']), { ...defaults, symbol: 'BHP', market: null, fundamentals: false });
   assert.equal(stock.parseArgs(['BHP', '--market=au']).market, 'au');
   assert.equal(stock.parseArgs(['--help']).help, true);
   assert.equal(stock.parseArgs(['-h']).help, true);
@@ -481,17 +485,19 @@ test('parseArgs', () => {
   assertBriefError(() => stock.parseArgs(['AAPL', 'MSFT']), 'usage', 'exactly one symbol');
 });
 
+const TECHNICAL_ONLY = ['--no-fundamentals', '--no-news'];
+
 test('run fetches five years of daily bars for the resolved symbol and builds the data pack', async () => {
   const { fetchImpl, calls } = fakeFetch([okResponse(chartJson)]);
-  const result = await stock.run(['700', '--compact'], { fetchImpl, sleep: recordingSleep().sleep, now: AFTER_CLOSE });
+  const result = await stock.run(['700', '--compact', ...TECHNICAL_ONLY], { fetchImpl, sleep: recordingSleep().sleep, now: AFTER_CLOSE });
   assert.deepEqual(calls.map((c) => c.url), ['https://query1.finance.yahoo.com/v8/finance/chart/0700.HK?range=5y&interval=1d']);
   assert.equal(result.compact, true);
   assert.deepEqual(result.brief, stock.buildBrief({ input: '700', symbol: '0700.HK', market: 'hk', market_source: 'digits' }, chart, { now: AFTER_CLOSE }));
 });
 
-test('run makes exactly one request per analysis when the data source answers', async () => {
+test('run makes exactly one request for a technical-only analysis when the data source answers', async () => {
   const { fetchImpl, calls } = fakeFetch([okResponse(chartJson)]);
-  await stock.run(['AAPL'], { fetchImpl, sleep: recordingSleep().sleep, now: AFTER_CLOSE });
+  await stock.run(['AAPL', ...TECHNICAL_ONLY], { fetchImpl, sleep: recordingSleep().sleep, now: AFTER_CLOSE });
   assert.equal(calls.length, 1);
 });
 
