@@ -92,7 +92,7 @@ from; see its documentation.
 | OpenCode 2.4 | Installed in `~/.agents/skills`; the skill was picked up from a plain question and run end to end |
 | OpenClaw 2026.11 | Installed with the command above; the skill was picked up from a plain question and run end to end |
 | DeepSeek Harness 0.2 | Installed in `~/.agents/skills`; the skill was picked up from a plain question and run end to end |
-| WorkBuddy 5.11 | Copied into `~/.workbuddy/skills`; run end to end when the skill was named in the request |
+| WorkBuddy 5.11 | Copied into `~/.workbuddy/skills`; run end to end when the skill was named in the request. In one try without naming it, WorkBuddy used its own built-in analysis instead, so name the skill |
 
 Reports of what works and what does not are welcome in the issues.
 

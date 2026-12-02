@@ -82,7 +82,7 @@ cp -R stock-analysis-brief/skills/stock-analysis-brief ~/.agents/skills/
 | OpenCode 2.4 | 安装到 `~/.agents/skills`；直接提问即可触发 skill，已端到端跑通 |
 | OpenClaw 2026.11 | 用上面的命令安装；直接提问即可触发 skill，已端到端跑通 |
 | DeepSeek Harness 0.2 | 安装到 `~/.agents/skills`；直接提问即可触发 skill，已端到端跑通 |
-| WorkBuddy 5.11 | 复制到 `~/.workbuddy/skills`；在请求里点名 skill 后已端到端跑通 |
+| WorkBuddy 5.11 | 复制到 `~/.workbuddy/skills`；在请求里点名 skill 后已端到端跑通。不点名的一次尝试没有触发，WorkBuddy 用了自带的分析，所以请点名 |
 
 欢迎在 issue 里反馈哪些能用、哪些不能用。
 
