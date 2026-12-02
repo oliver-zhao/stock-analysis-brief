@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import * as stock from '../skills/stock-analysis-brief/scripts/stock.mjs';
 
@@ -574,7 +574,7 @@ test('command line: works when the script is reached through a symlink', () => {
 });
 
 test('importing the module does not run the command line', () => {
-  const result = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(SCRIPT)}); console.log('imported');`], { encoding: 'utf8', timeout: 20000 });
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(SCRIPT).href)}); console.log('imported');`], { encoding: 'utf8', timeout: 20000 });
   assert.equal(result.status, 0);
   assert.equal(result.stdout, 'imported\n');
   assert.equal(result.stderr, '');
