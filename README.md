@@ -65,6 +65,8 @@ git clone https://github.com/oliver-zhao/stock-analysis-brief
 openclaw skills install ./stock-analysis-brief/skills/stock-analysis-brief
 ```
 
+To update an existing install, pull the repository and run the install command again with `--force`.
+
 ### OpenCode and other agents that read Agent Skills
 
 Copy the skill folder into a skills directory your agent reads. `~/.agents/skills`
@@ -88,9 +90,9 @@ from; see its documentation.
 | Claude Code 2.1 | Installed from this repository as a plugin; the skill was picked up from a plain question and run end to end |
 | Codex CLI 0.171 | Both install routes work; the skill was picked up from a plain question and run end to end |
 | OpenCode 2.4 | Installed in `~/.agents/skills`; the skill was picked up from a plain question and run end to end |
-| OpenClaw 2026.11 | The install command works and `openclaw skills info` reports the skill ready with Node.js found; a full analysis has not been run yet |
+| OpenClaw 2026.11 | Installed with the command above; the skill was picked up from a plain question and run end to end |
 | DeepSeek Harness 0.2 | Installed in `~/.agents/skills`; the skill was picked up from a plain question and run end to end |
-| WorkBuddy | Not yet verified |
+| WorkBuddy 5.11 | Copied into `~/.workbuddy/skills`; run end to end when the skill was named in the request |
 
 Reports of what works and what does not are welcome in the issues.
 

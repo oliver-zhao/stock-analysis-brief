@@ -104,7 +104,10 @@ These hold for every brief.
 1. **Numbers come from the data pack only.** Do not fill a gap from memory,
    estimate a missing value, or quote a figure you recall from training. If a
    field is null or a section is unavailable, write "no data" (in the user's
-   language) for it and give the reason from `data_quality`.
+   language) for it and give the reason from `data_quality`. Most indicators
+   are given for the latest bar only: do not say such a reading is rising,
+   falling, narrowing or widening unless the data pack shows the change (for
+   example `signals.macd_recent_cross` or `quote.performance_pct`).
 2. **Name what you are looking at.** The first lines state the company name,
    exchange, currency and the date of the last price bar, so the user can
    catch a wrong stock.

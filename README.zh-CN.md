@@ -59,6 +59,8 @@ git clone https://github.com/oliver-zhao/stock-analysis-brief
 openclaw skills install ./stock-analysis-brief/skills/stock-analysis-brief
 ```
 
+更新已安装的版本：拉取仓库最新代码，再运行一次安装命令并加上 `--force`。
+
 ### OpenCode 及其他支持 Agent Skills 的 agent
 
 把 skill 文件夹复制到 agent 会读取的 skills 目录。Codex、OpenCode、OpenClaw 和 DeepSeek Harness（`dsh`）都读 `~/.agents/skills`；OpenCode 还读 `~/.config/opencode/skills`，Claude Code 读 `~/.claude/skills`。
@@ -78,9 +80,9 @@ cp -R stock-analysis-brief/skills/stock-analysis-brief ~/.agents/skills/
 | Claude Code 2.1 | 从本仓库以插件方式安装；直接提问即可触发 skill，已端到端跑通 |
 | Codex CLI 0.171 | 两种安装方式都可用；直接提问即可触发 skill，已端到端跑通 |
 | OpenCode 2.4 | 安装到 `~/.agents/skills`；直接提问即可触发 skill，已端到端跑通 |
-| OpenClaw 2026.11 | 安装命令可用，`openclaw skills info` 显示 skill 就绪且找到 Node.js；尚未完整跑过一次分析 |
+| OpenClaw 2026.11 | 用上面的命令安装；直接提问即可触发 skill，已端到端跑通 |
 | DeepSeek Harness 0.2 | 安装到 `~/.agents/skills`；直接提问即可触发 skill，已端到端跑通 |
-| WorkBuddy | 尚未实测 |
+| WorkBuddy 5.11 | 复制到 `~/.workbuddy/skills`；在请求里点名 skill 后已端到端跑通 |
 
 欢迎在 issue 里反馈哪些能用、哪些不能用。
 
