@@ -79,7 +79,7 @@ cp -R stock-analysis-brief/skills/stock-analysis-brief ~/.agents/skills/
 | Codex CLI 0.171 | 两种安装方式都可用；直接提问即可触发 skill，已端到端跑通 |
 | OpenCode 2.4 | 安装到 `~/.agents/skills`；直接提问即可触发 skill，已端到端跑通 |
 | OpenClaw 2026.11 | 安装命令可用，`openclaw skills info` 显示 skill 就绪且找到 Node.js；尚未完整跑过一次分析 |
-| DeepSeek Harness 0.2 | 它的 skill 加载器读取 `~/.agents/skills`；尚未完整跑过一次分析 |
+| DeepSeek Harness 0.2 | 安装到 `~/.agents/skills`；直接提问即可触发 skill，已端到端跑通 |
 | WorkBuddy | 尚未实测 |
 
 欢迎在 issue 里反馈哪些能用、哪些不能用。

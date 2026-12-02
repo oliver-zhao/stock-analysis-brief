@@ -59,7 +59,9 @@ evidence with nothing decisive is neutral with low or medium confidence.
 
 Numbers: give prices as they are; shorten large totals with their currency
 (for example USD 58.8 bn, 人民币 3,620 亿元); one or two decimals for ratios
-and percentages.
+and percentages. Do not put a dollar sign in front of amounts (write 365.85 or
+HKD 365.85, not HK$365.85): some chat interfaces render the text between two
+dollar signs as a formula and garble the line.
 
 ## 2. Fundamentals · 基本面
 

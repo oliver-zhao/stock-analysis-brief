@@ -89,7 +89,7 @@ from; see its documentation.
 | Codex CLI 0.171 | Both install routes work; the skill was picked up from a plain question and run end to end |
 | OpenCode 2.4 | Installed in `~/.agents/skills`; the skill was picked up from a plain question and run end to end |
 | OpenClaw 2026.11 | The install command works and `openclaw skills info` reports the skill ready with Node.js found; a full analysis has not been run yet |
-| DeepSeek Harness 0.2 | Its skill loader reads `~/.agents/skills`; a full analysis has not been run yet |
+| DeepSeek Harness 0.2 | Installed in `~/.agents/skills`; the skill was picked up from a plain question and run end to end |
 | WorkBuddy | Not yet verified |
 
 Reports of what works and what does not are welcome in the issues.
