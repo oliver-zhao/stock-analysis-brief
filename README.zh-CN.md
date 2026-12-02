@@ -47,9 +47,10 @@ claude plugin install stock-analysis-brief@stock-analysis-brief
 
 ```
 codex plugin marketplace add oliver-zhao/stock-analysis-brief
+codex plugin add stock-analysis-brief@stock-analysis-brief
 ```
 
-然后启动 Codex，打开 `/plugins`，安装 `stock-analysis-brief`，再开一个新会话。
+然后开一个新会话。第二条命令也可以换成在 Codex 里打开 `/plugins`，安装 `stock-analysis-brief`。
 
 ### OpenClaw
 
@@ -60,7 +61,7 @@ openclaw skills install ./stock-analysis-brief/skills/stock-analysis-brief
 
 ### OpenCode 及其他支持 Agent Skills 的 agent
 
-把 skill 文件夹复制到 agent 会读取的 skills 目录。Codex、OpenCode、OpenClaw 都读 `~/.agents/skills`；OpenCode 还读 `~/.config/opencode/skills`，Claude Code 读 `~/.claude/skills`。
+把 skill 文件夹复制到 agent 会读取的 skills 目录。Codex、OpenCode、OpenClaw 和 DeepSeek Harness（`dsh`）都读 `~/.agents/skills`；OpenCode 还读 `~/.config/opencode/skills`，Claude Code 读 `~/.claude/skills`。
 
 ```
 git clone https://github.com/oliver-zhao/stock-analysis-brief
@@ -68,15 +69,18 @@ mkdir -p ~/.agents/skills
 cp -R stock-analysis-brief/skills/stock-analysis-brief ~/.agents/skills/
 ```
 
-其他 agent（例如 WorkBuddy 或基于 DeepSeek 的 harness）：把同一个文件夹复制到它加载 skill 的位置，具体位置见它的文档。
+其他 agent（例如 WorkBuddy，它从 `~/.workbuddy/skills` 加载 skill）：把同一个文件夹复制到它加载 skill 的位置，具体位置见它的文档。
 
 ### 哪些已经实测
 
 | Agent | 状态 |
 |---|---|
-| Claude Code | 插件清单通过 `claude plugin validate`；skill 已端到端跑通 |
-| Codex、OpenCode、OpenClaw | 按各自文档编写，本项目尚未实测 |
-| WorkBuddy、基于 DeepSeek 的 harness | 尚未实测，包括 agent 能否调用 Node.js |
+| Claude Code 2.1 | 从本仓库以插件方式安装；直接提问即可触发 skill，已端到端跑通 |
+| Codex CLI 0.171 | 两种安装方式都可用；直接提问即可触发 skill，已端到端跑通 |
+| OpenCode 2.4 | 安装到 `~/.agents/skills`；直接提问即可触发 skill，已端到端跑通 |
+| OpenClaw 2026.11 | 安装命令可用，`openclaw skills info` 显示 skill 就绪且找到 Node.js；尚未完整跑过一次分析 |
+| DeepSeek Harness 0.2 | 它的 skill 加载器读取 `~/.agents/skills`；尚未完整跑过一次分析 |
+| WorkBuddy | 尚未实测 |
 
 欢迎在 issue 里反馈哪些能用、哪些不能用。
 

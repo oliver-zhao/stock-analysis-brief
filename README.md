@@ -53,9 +53,10 @@ claude plugin install stock-analysis-brief@stock-analysis-brief
 
 ```
 codex plugin marketplace add oliver-zhao/stock-analysis-brief
+codex plugin add stock-analysis-brief@stock-analysis-brief
 ```
 
-Then start Codex, open `/plugins`, install `stock-analysis-brief` and start a new session.
+Then start a new session. Instead of the second command you can open `/plugins` in Codex and install `stock-analysis-brief` there.
 
 ### OpenClaw
 
@@ -67,7 +68,7 @@ openclaw skills install ./stock-analysis-brief/skills/stock-analysis-brief
 ### OpenCode and other agents that read Agent Skills
 
 Copy the skill folder into a skills directory your agent reads. `~/.agents/skills`
-is read by Codex, OpenCode and OpenClaw; OpenCode also reads
+is read by Codex, OpenCode, OpenClaw and DeepSeek Harness (`dsh`); OpenCode also reads
 `~/.config/opencode/skills`, and Claude Code reads `~/.claude/skills`.
 
 ```
@@ -76,16 +77,20 @@ mkdir -p ~/.agents/skills
 cp -R stock-analysis-brief/skills/stock-analysis-brief ~/.agents/skills/
 ```
 
-For other agents (for example WorkBuddy or a DeepSeek-based harness), copy the
-same folder to wherever that agent loads skills from; see its documentation.
+For other agents (for example WorkBuddy, which loads skills from
+`~/.workbuddy/skills`), copy the same folder to wherever that agent loads skills
+from; see its documentation.
 
 ### Which of these have been tested
 
 | Agent | Status |
 |---|---|
-| Claude Code | Plugin manifests pass `claude plugin validate`; the skill has been run end to end |
-| Codex, OpenCode, OpenClaw | Written from their documentation; not yet verified by this project |
-| WorkBuddy, DeepSeek-based harnesses | Not yet verified, including whether Node.js is available to the agent |
+| Claude Code 2.1 | Installed from this repository as a plugin; the skill was picked up from a plain question and run end to end |
+| Codex CLI 0.171 | Both install routes work; the skill was picked up from a plain question and run end to end |
+| OpenCode 2.4 | Installed in `~/.agents/skills`; the skill was picked up from a plain question and run end to end |
+| OpenClaw 2026.11 | The install command works and `openclaw skills info` reports the skill ready with Node.js found; a full analysis has not been run yet |
+| DeepSeek Harness 0.2 | Its skill loader reads `~/.agents/skills`; a full analysis has not been run yet |
+| WorkBuddy | Not yet verified |
 
 Reports of what works and what does not are welcome in the issues.
 

@@ -42,6 +42,10 @@ Get the stock code and, if the user gave one, the market.
 node scripts/stock.mjs <code> [--market us|au|hk|cn]
 ```
 
+`scripts/stock.mjs` is relative to this skill's folder (the one holding this
+file), not to the current working directory. Run the command from that folder,
+or give the script's full path.
+
 It prints one JSON document, the data pack, to standard output. It makes about
 five web requests and takes a few seconds. Run it once per stock; do not run it
 in a loop over many stocks.
