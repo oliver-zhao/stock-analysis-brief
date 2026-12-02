@@ -142,3 +142,41 @@ test('the CI workflow runs every test file', () => {
   assert.deepEqual(listed, files);
   assert.match(workflow, /node: \[18, 20, 22, 24\]/);
 });
+
+// The sample briefs are written by hand from the data pack that the synthetic
+// fixtures produce. This recomputes that pack and checks the figures quoted.
+test('the sample briefs quote the figures the synthetic fixtures produce', async () => {
+  const stock = await import('../skills/stock-analysis-brief/scripts/stock.mjs');
+  const fixture = (name) => read(`tests/fixtures/${name}`);
+  const chart = stock.parseChart(JSON.parse(fixture('synthetic-chart.json')));
+  const now = chart.bars.at(-1).t + 30000;
+  const pubDate = (hoursAgo) => new Date((now - hoursAgo * 3600) * 1000).toUTCString();
+  const xml = fixture('synthetic-news.xml').replaceAll('__D1__', pubDate(2)).replaceAll('__D2__', pubDate(30))
+    .replaceAll('__D3__', pubDate(1)).replaceAll('__D4__', pubDate(200)).replaceAll('__D5__', pubDate(50));
+  const pack = stock.buildBrief({ input: 'SYNTH', symbol: 'SYNTH', market: 'us', market_source: 'option' }, chart, {
+    now,
+    fundamentals: { ok: true, data: stock.parseFundamentals(JSON.parse(fixture('synthetic-summary.json')).quoteSummary.result[0]) },
+    news: { ok: true, data: stock.parseNews(xml, { now }) },
+  });
+  const two = (x) => String(Number(x.toFixed(2)));
+  const { quote, indicators, levels, technical_score: score, fundamentals, analyst } = pack;
+  const figures = [
+    pack.resolved.last_bar_date, two(quote.price), two(quote.change_pct), two(quote.high_52w), two(quote.low_52w),
+    two(Math.abs(quote.pct_from_high_52w)), two(quote.pct_from_low_52w), two(quote.relative_volume),
+    two(indicators.ema20), two(indicators.ema50), two(indicators.ema200), two(indicators.rsi14), two(indicators.rsi14_weekly),
+    two(indicators.adx14), two(indicators.stochastic_k), two(indicators.bollinger_lower), two(indicators.bollinger_upper),
+    ...levels.supports.map((l) => two(l.level)), ...levels.supports.map((l) => two(l.distance_pct)),
+    ...levels.resistances.slice(0, 4).map((l) => two(l.level)),
+    String(score.score), ...Object.values(score.components).map(String),
+    two(fundamentals.valuation.trailing_pe), two(fundamentals.valuation.forward_pe), two(fundamentals.valuation.ev_to_ebitda),
+    two(fundamentals.profitability.return_on_equity_pct), two(fundamentals.financial_health.debt_to_equity_pct),
+    two(analyst.target_mean), two(analyst.target_mean_vs_price_pct).replace('-', ''), String(analyst.recommendation_mean),
+  ];
+  assert.ok(figures.length >= 40, `${figures.length} figures`);
+  for (const file of ['examples/sample-brief.md', 'examples/sample-brief.zh-CN.md']) {
+    const text = read(file);
+    for (const figure of figures) assert.ok(text.includes(figure), `${file} does not quote ${figure}`);
+    assert.ok(existsSync(resolve(ROOT, 'examples', '../tests/fixtures')));
+    assert.match(text, /\]\(\.\.\/tests\/fixtures\)/);
+  }
+});
