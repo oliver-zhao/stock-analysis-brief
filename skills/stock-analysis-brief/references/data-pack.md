@@ -87,6 +87,13 @@ figures. `market_cap` is the source's figure and need not equal the price
 times `shares_outstanding` for companies with more than one share class or
 listing.
 
+The script checks a few things that cannot be true: `float_shares` above
+`shares_outstanding`, an ownership percentage outside 0 to 100, and analyst
+targets out of order. When one fails, `data_quality.notes` gains a line
+starting `Inconsistent source data`. The values themselves are left as the
+source gave them. These checks are not exhaustive: other contradictions are
+still yours to notice.
+
 | Group | Fields |
 |---|---|
 | top level | `currency`, `financial_currency`, `market_cap`, `enterprise_value` |

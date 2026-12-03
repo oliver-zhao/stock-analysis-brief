@@ -579,3 +579,45 @@ test('importing the module does not run the command line', () => {
   assert.equal(result.stdout, 'imported\n');
   assert.equal(result.stderr, '');
 });
+
+test('the data pack flags source figures that cannot all be right', () => {
+  const summaryWith = (change) => {
+    const result = structuredClone(load('synthetic-summary.json').quoteSummary.result[0]);
+    change(result);
+    return stock.buildBrief(RESOLVED, chart, { now: AFTER_CLOSE, fundamentals: { ok: true, data: stock.parseFundamentals(result) } });
+  };
+  const flagged = (pack) => pack.data_quality.notes.filter((n) => n.startsWith('Inconsistent source data'));
+
+  assert.deepEqual(flagged(summaryWith(() => {})), []);
+
+  const float = flagged(summaryWith((r) => {
+    r.defaultKeyStatistics.sharesOutstanding = { raw: 672747233 };
+    r.defaultKeyStatistics.floatShares = { raw: 1207877292 };
+  }));
+  assert.equal(float.length, 1);
+  assert.ok(float[0].includes('float_shares (1207877292)') && float[0].includes('shares_outstanding (672747233)'));
+  assert.deepEqual(flagged(summaryWith((r) => {
+    r.defaultKeyStatistics.sharesOutstanding = { raw: 1000 };
+    r.defaultKeyStatistics.floatShares = { raw: 1000 };
+  })), []);
+  assert.deepEqual(flagged(summaryWith((r) => { delete r.defaultKeyStatistics.sharesOutstanding; })), []);
+
+  const percent = flagged(summaryWith((r) => { r.defaultKeyStatistics.heldPercentInstitutions = { raw: 1.2345 }; }));
+  assert.equal(percent.length, 1);
+  assert.ok(percent[0].includes('held_by_institutions_pct is 123.45'));
+  assert.deepEqual(flagged(summaryWith((r) => { r.defaultKeyStatistics.heldPercentInstitutions = { raw: 1 }; })), []);
+
+  const targets = flagged(summaryWith((r) => { r.financialData.targetLowPrice = { raw: 999 }; }));
+  assert.equal(targets.length, 1);
+  assert.ok(targets[0].includes('analyst targets are out of order') && targets[0].includes('low 999'));
+  assert.equal(flagged(summaryWith((r) => { r.financialData.targetMeanPrice = { raw: 99999 }; })).length, 1);
+  assert.equal(flagged(summaryWith((r) => { r.financialData.targetMedianPrice = { raw: 0.01 }; })).length, 1);
+  assert.equal(flagged(summaryWith((r) => {
+    delete r.financialData.targetMeanPrice; delete r.financialData.targetMedianPrice;
+    r.financialData.targetLowPrice = { raw: 999 };
+  })).length, 1);
+  // One analyst: every target is the same figure, which is in order.
+  assert.deepEqual(flagged(summaryWith((r) => {
+    for (const key of ['targetLowPrice', 'targetMeanPrice', 'targetMedianPrice', 'targetHighPrice']) r.financialData[key] = { raw: 33 };
+  })), []);
+});

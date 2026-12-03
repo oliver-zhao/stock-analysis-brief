@@ -745,6 +745,32 @@ export function parseFundamentals(result) {
   return { profile, fundamentals, analyst };
 }
 
+/**
+ * Notes for source figures that cannot all be right. Each check is something
+ * impossible on its face, not a judgement that a figure looks unusual.
+ */
+export function consistencyNotes(fundamentals, analyst) {
+  const notes = [];
+  const { shares_outstanding: shares, float_shares: float, held_by_insiders_pct: insiders,
+    held_by_institutions_pct: institutions, short_pct_of_float: short } = fundamentals?.ownership ?? {};
+  if (shares > 0 && float > shares) {
+    notes.push(`Inconsistent source data: float_shares (${float}) is larger than shares_outstanding (${shares}), which cannot be true of one share class. Either a figure is wrong or the two cover different share classes. Do not work out a free-float proportion from them.`);
+  }
+  for (const [field, value] of [['held_by_insiders_pct', insiders], ['held_by_institutions_pct', institutions], ['short_pct_of_float', short]]) {
+    if (value != null && (value < 0 || value > 100)) {
+      notes.push(`Inconsistent source data: ownership.${field} is ${value}, outside the range 0 to 100. Do not rely on it.`);
+    }
+  }
+  if (analyst) {
+    const { target_low: low, target_mean: mean, target_median: median, target_high: high } = analyst;
+    const outside = (value) => value != null && ((low != null && value < low) || (high != null && value > high));
+    if ((low != null && high != null && low > high) || outside(mean) || outside(median)) {
+      notes.push(`Inconsistent source data: the analyst targets are out of order (low ${low}, mean ${mean}, median ${median}, high ${high}). Report them as given and do not draw conclusions from the range.`);
+    }
+  }
+  return notes;
+}
+
 // ── News ─────────────────────────────────────────────────────────────────────
 
 const NEWS_REGION = { us: 'region=US&lang=en-US', au: 'region=AU&lang=en-AU', hk: 'region=HK&lang=en-HK', cn: 'region=US&lang=en-US' };
@@ -997,6 +1023,7 @@ export function buildBrief(resolved, chart, { now = Math.floor(Date.now() / 1000
     if ([...profitability, ...valuation].every((value) => value == null)) {
       notes.push('The data source returned no valuation or profitability figures for this symbol.');
     }
+    notes.push(...consistencyNotes(fundamentalData.fundamentals, fundamentalData.analyst));
   }
 
   return {
