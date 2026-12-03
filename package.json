@@ -1,6 +1,6 @@
 {
   "name": "stock-analysis-brief",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Agent skill: single-stock analysis brief for US, Australian, Hong Kong and mainland China listings.",
   "license": "MIT",
