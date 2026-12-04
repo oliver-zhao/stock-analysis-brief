@@ -765,3 +765,28 @@ test('each market applies its own minimums to the mover lists', () => {
     if (code !== 'au') assert.equal(result.dropped.small_company, 1, code);
   }
 });
+
+test('an index that carries the volumes of another index gets no volume reading', () => {
+  const plain = usPack();
+  assert.equal(typeof plain.indices[3].relative_volume, 'number');
+  const pack = usPack((inputs) => {
+    const from = inputs.charts['^GSPC'].data.bars, to = inputs.charts['^RUT'].data.bars;
+    to.forEach((bar, i) => { bar.volume = from[i].volume; });
+  });
+  const [benchmark, , , small] = pack.indices;
+  assert.equal(benchmark.relative_volume, plain.indices[0].relative_volume);
+  assert.equal(benchmark.volume_signal, plain.indices[0].volume_signal);
+  assert.deepEqual([small.symbol, small.volume, small.average_volume_20d, small.relative_volume, small.volume_signal], ['^RUT', null, null, null, null]);
+  assert.equal(small.close, plain.indices[3].close);
+  assert.deepEqual(pack.data_quality.missing.filter((entry) => entry.field.startsWith('indices[')), [
+    { field: 'indices[^RUT].relative_volume', reason: 'the source gives this index exactly the same daily volumes as ^GSPC, so they are not its own' },
+  ]);
+  // One differing day among the last 21 is enough to keep the reading.
+  const nearly = usPack((inputs) => {
+    const from = inputs.charts['^GSPC'].data.bars, to = inputs.charts['^RUT'].data.bars;
+    to.forEach((bar, i) => { bar.volume = from[i].volume; });
+    to.at(-21).volume += 1;
+  });
+  assert.equal(typeof nearly.indices[3].relative_volume, 'number');
+  assert.deepEqual(nearly.data_quality.missing.filter((entry) => entry.field.startsWith('indices[')), []);
+});

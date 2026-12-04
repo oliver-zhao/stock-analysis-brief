@@ -50,8 +50,10 @@ fetched is absent and listed in `data_quality.missing`.
 
 Volume is withheld (null, with the reason in `data_quality.missing`) when the
 source gives none for an index, has not published the latest session's figure
-yet, or gives the latest figure on a different scale from the history: more
-than 50 times the 20-day average or less than a fiftieth of it.
+yet, gives the latest figure on a different scale from the history (more
+than 50 times the 20-day average or less than a fiftieth of it), or gives an
+index exactly the same daily volumes as an index listed before it. The source
+does not say what an index's volume counts, so give it without a unit.
 
 ## `benchmark_levels`
 

@@ -168,6 +168,7 @@ test('data-pack.md gives the thresholds the script applies', () => {
   assert.equal(market.volumeReading(bars(50000)).relative_volume, 50);
   assert.equal(market.volumeReading(bars(50001)).relative_volume, null);
   assert.ok(reference.includes('more than 50 times the 20-day average or less than a fiftieth of it'));
+  assert.ok(reference.includes('exactly the same daily volumes as an index listed before it'));
   assert.ok(reference.includes(`The first ${{ 5: 'five' }[pack.movers.filters.kept_per_list]} that passed`));
   const counts = Object.values(market.MARKETS).map((m) => m.sectors.length);
   assert.deepEqual(counts, [11, 11, 4, 12]);

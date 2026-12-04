@@ -347,8 +347,9 @@ For market close briefs in particular:
   market the US figures are from the previous US session. There is no iron
   ore price: the source's series was not reliable.
 - **Index volume is patchy.** Where the source gives none, has not published
-  the day's figure yet, or mixes units, the brief leaves relative volume out
-  and says why.
+  the day's figure yet, mixes units, or repeats another index's figures (it
+  does for the Russell 2000), the brief leaves relative volume out and says
+  why.
 - **Headlines are those of the benchmark index's feed.** Many are about single
   companies or general investing; for Hong Kong they are in Chinese.
 

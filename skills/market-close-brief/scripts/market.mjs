@@ -928,7 +928,7 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
 
   // Indices.
   const indices = [];
-  const otherDates = [], quoted = [];
+  const otherDates = [], quoted = [], volumesSeen = [];
   for (const config of market.indices) {
     const outcome = inputs.charts?.[config.symbol];
     if (!outcome?.ok) {
@@ -936,6 +936,16 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
       continue;
     }
     const entry = indexEntry(config, outcome.data, { missing, notes });
+    // The source gives some indices the volume of another index; such
+    // figures say nothing about this one.
+    const recent = onePerDate(outcome.data.bars).slice(-21).map((bar) => bar.volume);
+    const twin = entry.relative_volume == null ? null : volumesSeen.find((seen) => seen.volumes.length === recent.length && seen.volumes.every((value, i) => value === recent[i]));
+    if (twin) {
+      Object.assign(entry, { volume: null, average_volume_20d: null, relative_volume: null, volume_signal: null });
+      missing.push({ field: `indices[${config.symbol}].relative_volume`, reason: `the source gives this index exactly the same daily volumes as ${twin.symbol}, so they are not its own` });
+    } else if (entry.relative_volume != null) {
+      volumesSeen.push({ symbol: config.symbol, volumes: recent });
+    }
     if (entry.last_bar_date && entry.last_bar_date !== tradingDate) otherDates.push(`${config.symbol} ${entry.last_bar_date}`);
     if (entry.change_basis === 'source_quote') quoted.push(config.symbol);
     indices.push(entry);

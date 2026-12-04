@@ -139,7 +139,8 @@ For the benchmark only, from its entry in `indices` and from
 - Momentum: `rsi14` and `rsi_zone`.
 - Position: distance from the 52-week high and low.
 - Volume: `relative_volume` and `volume_signal`, if given. If the pack
-  withheld it, say why in a few words.
+  withheld it, say why in a few words. Do not put a unit such as shares on an
+  index's `volume`: the source does not say what it counts.
 - Levels: up to three or four on each side from `benchmark_levels`, nearest
   first, with the distance and what each one is. A level with several sources
   is stronger; say so.
