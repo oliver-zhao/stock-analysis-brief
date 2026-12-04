@@ -240,6 +240,13 @@ and WorkBuddy on macOS; OpenCode, OpenClaw and DeepSeek Harness on Ubuntu 24.04.
 | DeepSeek Harness 0.2 | Installed in `~/.agents/skills`; the skill was picked up from a plain question and run end to end |
 | WorkBuddy 5.11 | Copied into `~/.workbuddy/skills`; run end to end when the skill was named in the request. In one try without naming it, WorkBuddy used its own built-in analysis instead, so name the skill |
 
+`market-close-brief` was tested on 4 December 2026 on Ubuntu 24.04 with
+Claude Code 2.1, OpenCode 2.4 and OpenClaw 2026.11. In each, the skill was
+picked up from a plain question and run end to end, and a question about one
+stock still went to `stock-analysis-brief`. Between them the three covered
+all four markets. It has not been tested with Codex, DeepSeek Harness or
+WorkBuddy yet.
+
 Reports of what works and what does not are welcome in the issues.
 
 ## How it works
