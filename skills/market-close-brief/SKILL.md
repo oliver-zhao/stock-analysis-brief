@@ -98,6 +98,9 @@ Follow [references/report-template.md](references/report-template.md): it
 gives the section order, what each section draws on and what to do when the
 data is missing. Open it before writing.
 
+Give the whole brief in your reply. Do not save it to a file unless the user
+asks for a file.
+
 Write in the language the user is using. Names and enumerated values in the
 data pack are English, such as `strong_bullish` or `Consumer Staples`; turn
 them into natural wording, using
