@@ -2,10 +2,10 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "stock-analysis-brief",
   "version": "1.0.1",
-  "description": "Analyse one listed stock and write a structured research brief: fundamentals, valuation, technical indicators, support and resistance, analyst consensus and news. US, Australian, Hong Kong and mainland China listings.",
+  "description": "Two skills that write briefs from market data fetched on your machine. stock-analysis-brief: a research brief on one listed stock (fundamentals, valuation, technical indicators, support and resistance, analyst consensus, news). market-close-brief: a close brief on one market (indices, sectors, movers, cross-asset, news). US, Australian, Hong Kong and mainland China markets.",
   "author": { "name": "Oliver Zhao", "url": "https://github.com/oliver-zhao" },
   "homepage": "https://github.com/oliver-zhao/stock-analysis-brief",
   "repository": "https://github.com/oliver-zhao/stock-analysis-brief",
   "license": "MIT",
-  "keywords": ["stocks", "equity-research", "technical-analysis", "fundamentals", "asx", "hong-kong", "a-shares"]
+  "keywords": ["stocks", "equity-research", "technical-analysis", "fundamentals", "market-wrap", "market-close", "indices", "sectors", "asx", "hong-kong", "a-shares"]
 }
