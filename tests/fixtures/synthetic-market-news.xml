@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<rss version="2.0">
+    <channel>
+        <copyright>Synthetic feed for unit tests. No real headlines.</copyright>
+        <description>Latest Financial News for a made-up index</description>
+        <title>Test feed: market news</title>
+        <link>https://news.example/q/h?s=INDEX</link>
+        <item>
+            <description>Made-up wrap: the Synthetic 500 ended the session lower as invented technology shares fell.</description>
+            <guid isPermaLink="false">00000000-0000-0000-0000-000000000101</guid>
+            <link>https://www.news.example/articles/market-wrap.html?.tsrc=rss</link>
+            <pubDate>__D1__</pubDate>
+            <title>Made-up stocks close lower as invented tech shares slide</title>
+        </item>
+        <item>
+            <description><![CDATA[<p>The made-up central bank left its <b>invented rate</b> unchanged.</p>]]></description>
+            <link>https://wire.example/2/rates-on-hold</link>
+            <pubDate>__D2__</pubDate>
+            <title><![CDATA[Made-up central bank holds rates & signals patience]]></title>
+        </item>
+        <item>
+            <description>Three made-up funds an invented columnist likes.</description>
+            <link>https://picks.example/three-funds</link>
+            <pubDate>__D3__</pubDate>
+            <title>3 made-up funds to consider this month</title>
+        </item>
+        <item>
+            <description>Made-up Alpha Inc. said invented demand lifted its outlook.</description>
+            <link>https://www.news.example/articles/alpha-outlook.html</link>
+            <pubDate>__D4__</pubDate>
+            <title>Made-up Alpha jumps after raising its invented outlook</title>
+        </item>
+        <item>
+            <description>An old made-up headline about last week's session.</description>
+            <link>https://www.news.example/articles/old-wrap.html</link>
+            <pubDate>__D5__</pubDate>
+            <title>Made-up stocks rose last week in thin invented trading</title>
+        </item>
+    </channel>
+</rss>

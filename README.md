@@ -4,17 +4,21 @@
 
 English | [简体中文](README.zh-CN.md)
 
-An [Agent Skill](https://agentskills.io) that lets an AI agent write a research
-brief on one listed stock: fundamentals, valuation, technical indicators,
-support and resistance levels, analyst consensus and recent news.
+Two [Agent Skills](https://agentskills.io) that let an AI agent write briefs
+from market data it fetches itself:
+
+| Skill | What it writes |
+|---|---|
+| [`stock-analysis-brief`](skills/stock-analysis-brief) | A research brief on one listed stock: fundamentals, valuation, technical indicators, support and resistance levels, analyst consensus and recent news |
+| [`market-close-brief`](skills/market-close-brief) | A close brief on one market: major indices, sectors, top movers, cross-asset moves, headlines and the benchmark index's technical position |
 
 - **Four markets:** US, Australia (ASX), Hong Kong, and mainland China (Shanghai and Shenzhen).
-- **Six agents:** Claude Code, Codex, OpenCode, OpenClaw, DeepSeek Harness and WorkBuddy, all [tested](#which-of-these-have-been-tested). Other agents that read Agent Skills should work too.
-- **No dependencies:** one script. It needs Node.js 18 or newer, no API key and no packages.
-- **Real numbers:** the script fetches the data and computes the indicators; the agent only reads and writes. Every figure in the brief comes from the script's output.
-- **Not advice:** the brief gives a lean (bullish-leaning, neutral or bearish-leaning) with its reasons. It does not tell you to buy or sell. See the [disclaimer](DISCLAIMER.md).
+- **Six agents:** Claude Code, Codex, OpenCode, OpenClaw, DeepSeek Harness and WorkBuddy; see [which have been tested](#which-of-these-have-been-tested) with each skill. Other agents that read Agent Skills should work too.
+- **No dependencies:** one script per skill. It needs Node.js 18 or newer, no API key and no packages.
+- **Real numbers:** the script fetches the data and computes the figures; the agent only reads and writes. Every figure in a brief comes from the script's output.
+- **Not advice:** a brief gives a lean (bullish-leaning, neutral or bearish-leaning) with its reasons. It does not tell you to buy or sell. See the [disclaimer](DISCLAIMER.md).
 
-## What a brief contains
+## What a stock brief contains
 
 A full brief has a header and eleven sections. See a
 [complete example](examples/sample-brief.md) written from made-up data.
@@ -50,6 +54,38 @@ labelled bullish, -0.25 or below bearish. It covers trend and momentum only.
 The formulas are in
 [indicators.md](skills/stock-analysis-brief/references/indicators.md).
 
+## What a market close brief contains
+
+A full brief has a header and eight sections. See a
+[complete example](examples/sample-market-brief.md) written from made-up data.
+
+| Section | What is in it |
+|---|---|
+| Header | Market, trading date, the benchmark index's close and change, so you can catch a wrong market or a stale day at once |
+| 1. Overview | One paragraph on the session, and the overall lean with a confidence of low, medium or high |
+| 2. Major indices | Close, change, performance over 5 days, 1 month, 3 months, the year to date and 1 year, distance from the 52-week high |
+| 3. Sectors | How many sectors rose and fell, and each one's change on the day, over 5 days and over 1 month |
+| 4. Movers | Top gainers, top losers and most active stocks, after filtering out small and thinly traded ones |
+| 5. Cross-asset | Volatility, bond yield, dollar, currencies and commodities that matter to the market, each with its own date |
+| 6. News | Headlines about the market, with date, publisher and link |
+| 7. Benchmark technicals | The benchmark against its 20-, 50- and 200-day averages, RSI(14), 52-week range, relative volume, nearest levels |
+| 8. What to watch | A few levels and facts from the data. No forecasts |
+
+The brief ends with the data source, the trading date and a disclaimer.
+A section whose data could not be fetched says "no data" and why.
+
+What each market is made of:
+
+| Market | Indices | Sectors | Mover lists |
+|---|---|---|---|
+| US | S&P 500 (benchmark), Nasdaq Composite, Dow Jones Industrial Average, Russell 2000 | 11 sector funds, used as proxies | Gainers, losers, most active |
+| Australia | S&P/ASX 200 (benchmark), All Ordinaries, Small Ordinaries | 11 S&P/ASX 200 sector indices | Gainers, losers, most active |
+| Hong Kong | Hang Seng (benchmark), Hang Seng China Enterprises, Hang Seng TECH | 4 Hang Seng sub-indices | Gainers, losers, most active |
+| Mainland China | SSE Composite (benchmark), Shenzhen Component, CSI 300, ChiNext, STAR 50 | 12 industry funds, used as proxies | Most active only |
+
+It does not give market breadth (how many stocks rose and fell): the data
+source has no such count, and the brief says so instead of guessing.
+
 ## Use
 
 After installing, ask your agent in your own words:
@@ -71,6 +107,25 @@ After installing, ask your agent in your own words:
   place orders, and if you ask "should I buy?" it says it gives no such
   advice and then gives the lean and the facts.
 
+For a market close brief, name the market:
+
+> How did US stocks close today?
+>
+> ASX market wrap, please.
+>
+> 写一份今天港股的收盘简报
+>
+> A 股今天大盘如何？
+
+- One market per brief: US, Australia, Hong Kong or mainland China.
+- It is a brief on a session that has closed. Asked while the market is still
+  open, it says so and marks the figures as partial; it is not a live quote
+  service.
+- If the agent does not pick the skill up by itself, name it: "use the
+  market-close-brief skill".
+- A question about one stock goes to `stock-analysis-brief`; a question about
+  a whole market goes to `market-close-brief`.
+
 Stock codes can be written the way you usually write them:
 
 | Market | Examples |
@@ -82,8 +137,11 @@ Stock codes can be written the way you usually write them:
 
 ## Install
 
-The skill is the folder [`skills/stock-analysis-brief`](skills/stock-analysis-brief).
-Every method below ends with that folder where your agent looks for skills.
+The skills are the folders [`skills/stock-analysis-brief`](skills/stock-analysis-brief)
+and [`skills/market-close-brief`](skills/market-close-brief). Each stands on
+its own, so you can install one or both. Every method below ends with those
+folders where your agent looks for skills; the plugin installs for Claude
+Code and Codex bring both.
 
 You need [Node.js](https://nodejs.org) 18 or newer on your PATH. Check with
 `node --version`.
@@ -109,17 +167,19 @@ Then start a new session. Instead of the second command you can open `/plugins` 
 ```
 git clone https://github.com/oliver-zhao/stock-analysis-brief
 openclaw skills install ./stock-analysis-brief/skills/stock-analysis-brief
+openclaw skills install ./stock-analysis-brief/skills/market-close-brief
 ```
 
 ### OpenCode and DeepSeek Harness
 
-Both read `~/.agents/skills`, as do Codex and OpenClaw. Copy the skill folder
+Both read `~/.agents/skills`, as do Codex and OpenClaw. Copy the skill folders
 there:
 
 ```
 git clone https://github.com/oliver-zhao/stock-analysis-brief
 mkdir -p ~/.agents/skills
 cp -R stock-analysis-brief/skills/stock-analysis-brief ~/.agents/skills/
+cp -R stock-analysis-brief/skills/market-close-brief ~/.agents/skills/
 ```
 
 OpenCode also reads `~/.config/opencode/skills`.
@@ -131,15 +191,16 @@ WorkBuddy loads skills from `~/.workbuddy/skills`:
 ```
 git clone https://github.com/oliver-zhao/stock-analysis-brief
 cp -R stock-analysis-brief/skills/stock-analysis-brief ~/.workbuddy/skills/
+cp -R stock-analysis-brief/skills/market-close-brief ~/.workbuddy/skills/
 ```
 
-Check that `stock-analysis-brief` is switched on in WorkBuddy's skill list, and
-name the skill when you ask. Without the name WorkBuddy may answer from its own
+Check that the skills are switched on in WorkBuddy's skill list, and name the
+skill when you ask. Without the name WorkBuddy may answer from its own
 built-in stock analysis instead.
 
 ### Other agents
 
-Copy the same folder to wherever your agent loads skills from; see its
+Copy the same folders to wherever your agent loads skills from; see its
 documentation. Claude Code, for example, also reads `~/.claude/skills`.
 
 ### Windows
@@ -150,6 +211,7 @@ installs, the PowerShell equivalent is:
 ```
 New-Item -ItemType Directory -Force "$HOME\.agents\skills"
 Copy-Item -Recurse stock-analysis-brief\skills\stock-analysis-brief "$HOME\.agents\skills\"
+Copy-Item -Recurse stock-analysis-brief\skills\market-close-brief "$HOME\.agents\skills\"
 ```
 
 The script's tests run on Windows in CI. Installing into an agent on Windows
@@ -161,13 +223,13 @@ has not been tried by this project.
 |---|---|---|
 | Claude Code | `claude plugin marketplace update stock-analysis-brief`, then `claude plugin update stock-analysis-brief@stock-analysis-brief` | `claude plugin uninstall stock-analysis-brief@stock-analysis-brief` |
 | Codex | `codex plugin marketplace upgrade`, then the `codex plugin add` command again | `codex plugin remove stock-analysis-brief@stock-analysis-brief` |
-| OpenClaw | `git pull` in the cloned repository, then the install command again with `--force` | Delete `~/.openclaw/workspace/skills/stock-analysis-brief` |
-| Copy installs | `git pull` in the cloned repository, then copy the folder again | Delete the copied folder |
+| OpenClaw | `git pull` in the cloned repository, then the install commands again with `--force` | Delete `~/.openclaw/workspace/skills/stock-analysis-brief` and `~/.openclaw/workspace/skills/market-close-brief` |
+| Copy installs | `git pull` in the cloned repository, then copy the folders again | Delete the copied folders |
 
 ### Which of these have been tested
 
-Tested on 2 and 3 December 2026: Claude Code, Codex and WorkBuddy on macOS;
-OpenCode, OpenClaw and DeepSeek Harness on Ubuntu 24.04.
+`stock-analysis-brief` was tested on 2 and 3 December 2026: Claude Code, Codex
+and WorkBuddy on macOS; OpenCode, OpenClaw and DeepSeek Harness on Ubuntu 24.04.
 
 | Agent | Status |
 |---|---|
@@ -178,47 +240,66 @@ OpenCode, OpenClaw and DeepSeek Harness on Ubuntu 24.04.
 | DeepSeek Harness 0.2 | Installed in `~/.agents/skills`; the skill was picked up from a plain question and run end to end |
 | WorkBuddy 5.11 | Copied into `~/.workbuddy/skills`; run end to end when the skill was named in the request. In one try without naming it, WorkBuddy used its own built-in analysis instead, so name the skill |
 
+`market-close-brief` was tested on 4 December 2026 on Ubuntu 24.04 with
+Claude Code 2.1, OpenCode 2.4 and OpenClaw 2026.11. In each, the skill was
+picked up from a plain question and run end to end, and a question about one
+stock still went to `stock-analysis-brief`. Between them the three covered
+all four markets. It has not been tested with Codex, DeepSeek Harness or
+WorkBuddy yet.
+
 Reports of what works and what does not are welcome in the issues.
 
 ## How it works
 
 ```
 you ──► agent ──► node scripts/stock.mjs <code> ──► JSON data pack ──► agent writes the brief
+you ──► agent ──► node scripts/market.mjs <market> ──► JSON data pack ──► agent writes the brief
 ```
 
-The script [`stock.mjs`](skills/stock-analysis-brief/scripts/stock.mjs) is a
-single file you can read in one sitting.
+Each skill has one script, a single file you can read in one sitting:
+[`stock.mjs`](skills/stock-analysis-brief/scripts/stock.mjs) and
+[`market.mjs`](skills/market-close-brief/scripts/market.mjs). Neither imports
+the other, so a skill still works when its folder is copied alone.
 
-- It contacts only `query1.finance.yahoo.com`, `query2.finance.yahoo.com`,
-  `fc.yahoo.com` and `feeds.finance.yahoo.com`.
-- One analysis normally makes 5 requests (price history 1, fundamentals 3,
+- `stock.mjs` contacts only `query1.finance.yahoo.com`, `query2.finance.yahoo.com`, `fc.yahoo.com` and `feeds.finance.yahoo.com`.
+- `market.mjs` contacts only `query1.finance.yahoo.com`, `query2.finance.yahoo.com` and `feeds.finance.yahoo.com`.
+- One stock analysis normally makes 5 requests (price history 1, fundamentals 3,
   news 1). Failed steps are retried; the worst case is 11.
-- What it sends is the stock code. It has no account and no key, and nothing
+- One market brief normally makes 8 or 9 requests (index history 3 to 5,
+  sectors and cross-asset 1, mover lists 1 to 3, news 1), at most 4 at a
+  time. Failed steps are retried, and a run never makes more than 15.
+- What they send is the stock code, or the symbols of the market's indices,
+  sector series and stock lists. There is no account and no key, and nothing
   from your conversation goes into the requests.
-- It reads no environment variables, writes no files and starts no other
+- They read no environment variables, write no files and start no other
   programs.
-- If fundamentals or news cannot be fetched, it still returns the technical
-  data and says what is missing and why.
+- If a part cannot be fetched, the script still returns the rest and says
+  what is missing and why. Only the price history of the stock, or of the
+  market's benchmark index, is indispensable.
 
-You can run it yourself:
+You can run them yourself:
 
 ```
 node skills/stock-analysis-brief/scripts/stock.mjs BHP --market au
+node skills/market-close-brief/scripts/market.mjs au
 ```
 
-Options: `--market us|au|hk|cn` names the market, `--no-fundamentals` and
-`--no-news` skip a section, `--compact` prints the JSON on one line, `--help`
-lists them.
-
-What the output contains is described in
-[data-pack.md](skills/stock-analysis-brief/references/data-pack.md), and how
-each indicator and the technical score is calculated in
+Options of `stock.mjs`: `--market us|au|hk|cn` names the market,
+`--no-fundamentals` and `--no-news` skip a section, `--compact` prints the
+JSON on one line, `--help` lists them. What the output contains is described
+in [data-pack.md](skills/stock-analysis-brief/references/data-pack.md), and
+how each indicator and the technical score is calculated in
 [indicators.md](skills/stock-analysis-brief/references/indicators.md).
+
+`market.mjs` takes one market, `us`, `au`, `hk` or `cn`. Options:
+`--no-movers` and `--no-news` skip a section, `--compact` prints the JSON on
+one line, `--help` lists them. Its output is described in
+[data-pack.md](skills/market-close-brief/references/data-pack.md).
 
 ## If something goes wrong
 
 - **The agent answers without using the skill.** Name it in your request:
-  "use the stock-analysis-brief skill". Check that the skill is installed and
+  "use the stock-analysis-brief skill" or "use the market-close-brief skill". Check that the skill is installed and
   switched on, and start a new session after installing.
 - **"node: command not found", or the agent says Node.js is missing.** Install
   Node.js 18 or newer and make sure `node --version` works in the same
@@ -254,14 +335,39 @@ each indicator and the technical score is calculated in
 - **The writing is done by a language model.** It can misread or omit things,
   and how closely it follows the report format depends on the model.
 
+For market close briefs in particular:
+
+- **No market breadth.** The source has no count of advancing and declining
+  stocks. The brief counts sectors and shows filtered mover lists, and says
+  that neither is breadth.
+- **Some indices come with one daily bar.** For the CSI 300, ChiNext, STAR 50
+  and Hang Seng TECH the source returns only the latest day. The brief gives
+  their close and the source's own daily change, marked as such, and nothing
+  else.
+- **Sectors are uneven.** US and mainland China sectors are funds used as
+  proxies; the twelve Chinese funds do not cover every industry. Hong Kong
+  has four broad sub-indices only.
+- **Mover lists are filtered, and thinner for mainland China.** Stocks below
+  a market value and a traded value are left out; the thresholds are printed
+  in the brief. For mainland China the source has only a most-active list.
+- **Cross-asset items keep their own dates.** For an Asian or Australian
+  market the US figures are from the previous US session. There is no iron
+  ore price: the source's series was not reliable.
+- **Index volume is patchy.** Where the source gives none, has not published
+  the day's figure yet, mixes units, or repeats another index's figures (it
+  does for the Russell 2000), the brief leaves relative volume out and says
+  why.
+- **Headlines are those of the benchmark index's feed.** Many are about single
+  companies or general investing; for Hong Kong they are in Chinese.
+
 ## Data source and terms
 
 Data comes from Yahoo Finance and is fetched from your machine when you run the
 skill. This project is not affiliated with or endorsed by Yahoo, and it
 distributes code, not data. Yahoo's terms of service apply to your use; whether
-your use complies with them is your responsibility. The skill is built for
-looking at one stock at a time: do not use it to collect data in bulk or to
-redistribute data.
+your use complies with them is your responsibility. The skills are built for
+looking at one stock or one market at a time: do not use them to collect data
+in bulk or to redistribute data.
 
 ## Disclaimer
 

@@ -1,6 +1,6 @@
 {
   "name": "stock-analysis-brief",
-  "description": "Single-stock analysis brief skill for AI coding agents.",
+  "description": "Stock analysis and market close brief skills for AI agents.",
   "owner": {
     "name": "Oliver Zhao",
     "url": "https://github.com/oliver-zhao"
@@ -9,7 +9,7 @@
     {
       "name": "stock-analysis-brief",
       "source": "./",
-      "description": "Analyse one listed stock and write a structured research brief: fundamentals, valuation, technical indicators, support and resistance, analyst consensus and news. US, Australian, Hong Kong and mainland China listings.",
+      "description": "Two skills that write briefs from market data fetched on your machine. stock-analysis-brief: a research brief on one listed stock (fundamentals, valuation, technical indicators, support and resistance, analyst consensus, news). market-close-brief: a close brief on one market (indices, sectors, movers, cross-asset, news). US, Australian, Hong Kong and mainland China markets.",
       "category": "finance"
     }
   ]
