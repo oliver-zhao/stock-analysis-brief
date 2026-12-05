@@ -371,6 +371,19 @@ test('the sample market briefs quote the figures the synthetic fixtures produce'
     const order = pack.sectors.items.map((item) => text.indexOf(`| ${signed(item.change_pct)}% | ${signed(item.performance_pct['5d'])}% | ${signed(item.performance_pct['1m'])}% |`));
     assert.ok(order.every((at) => at > 0), `${file}: a row per sector`);
     assert.deepEqual(order, [...order].sort((a, b) => a - b), `${file}: sectors in the order of the data pack`);
+    // Each cross-asset row says what moment its figure belongs to, as the data pack flags it.
+    for (const item of pack.cross_asset.items) {
+      const rows = text.split('\n').filter((line) => line.startsWith('|') && line.includes(item.last_bar_date) && line.includes(`| ${two(item.close)}`));
+      assert.equal(rows.length, 1, `${file}: one table row for ${item.symbol}`);
+      const notAtClose = item.trades_past_close || !item.bar_complete;
+      assert.equal(/As of the fetch|截至取数时/.test(rows[0]), notAtClose, `${file}: ${item.symbol} as of the fetch`);
+      assert.equal(/still trading|仍在交易/.test(rows[0]), !item.bar_complete, `${file}: ${item.symbol} still trading`);
+    }
+    assert.ok(pack.cross_asset.items.some((item) => !item.bar_complete) && pack.cross_asset.items.some((item) => item.trades_past_close && item.bar_complete) && pack.cross_asset.items.some((item) => !item.trades_past_close));
+    // The fetch time is the data pack's, and the fixture's close is a settled one.
+    const fetched = `${pack.market.generated_at.slice(0, 10)} ${pack.market.generated_at.slice(11, 16)} UTC`;
+    assert.ok(text.includes(chinese ? `取数时间 ${fetched}` : `fetched ${fetched}`), `${file}: fetch time`);
+    assert.deepEqual([pack.market.session_closed, pack.market.provisional_close], [true, false]);
     assert.match(text, /\]\(\.\.\/tests\/fixtures\)/);
     assert.deepEqual(text.match(/\$/g), null, `${file}: no dollar sign`);
     assert.ok(text.includes(file.endsWith('zh-CN.md') ? '不构成投资建议' : 'not investment advice'));

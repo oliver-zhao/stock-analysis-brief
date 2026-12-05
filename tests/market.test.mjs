@@ -97,6 +97,7 @@ test('seriesReading: change from the last two closes, five bars back, and thirty
   const monthAgo = points.filter((p) => p.t <= points[n - 1].t - 30 * DAY).at(-1).close;
   assert.deepEqual(reading, {
     last_bar_date: '2025-04-18',
+    previous_bar_date: '2025-04-17',
     close: closes[n - 1],
     change_abs: rounded(closes[n - 1] - closes[n - 2]),
     change_pct: rounded(pctChange(closes[n - 1], closes[n - 2]), 2),
@@ -113,7 +114,8 @@ test('seriesReading: a cut-off time leaves later bars out, and short series give
   assert.equal(cut.last_bar_date, market.dateInZone(points[1].t, 'UTC'));
   assert.equal(market.seriesReading(points, 'UTC', { notAfter: points[1].t - 1 }).close, 10);
   const single = market.seriesReading(points.slice(0, 1), 'UTC');
-  assert.deepEqual([single.close, single.change_abs, single.change_pct, single.performance_pct['5d'], single.performance_pct['1m']], [10, null, null, null, null]);
+  assert.deepEqual([single.close, single.previous_bar_date, single.change_abs, single.change_pct, single.performance_pct['5d'], single.performance_pct['1m']], [10, null, null, null, null, null]);
+  assert.equal(cut.previous_bar_date, market.dateInZone(points[0].t, 'UTC'));
   assert.equal(market.seriesReading([], 'UTC'), null);
   assert.equal(market.seriesReading(points, 'UTC', { notAfter: points[0].t - 1 }), null);
   // Two rows for one day count as one bar: the change is against the day before.
@@ -126,7 +128,7 @@ test('seriesReading: a cut-off time leaves later bars out, and short series give
 const US_RULES = market.MARKETS.us.movers;
 const quotesOf = (list) => market.parseScreener(structuredClone(fixture.screeners[list]));
 const quote = (over = {}) => ({ symbol: 'FAKEZ', longName: 'Made-up Omega Corp.', quoteType: 'EQUITY', regularMarketPrice: 50, regularMarketChangePercent: 5, regularMarketVolume: 1e6, marketCap: 5e9, regularMarketTime: NOW, ...over });
-const keeps = (over, list = 'gainers', rules = US_RULES) => market.filterMovers([quote(over)], list, rules, 'America/New_York');
+const keeps = (over, list = 'gainers', rules = US_RULES) => market.filterMovers([quote(over)], list, rules, 'America/New_York', 'USD');
 
 test('parseScreener returns the quotes, and tells a missing list from a broken answer', () => {
   assert.equal(quotesOf('gainers').length, 14);
@@ -140,7 +142,7 @@ test('filterMovers keeps the first five that pass and counts what it dropped, by
   assert.equal(gainers.date, '2025-04-18');
   assert.equal(gainers.fetched, 14);
   assert.equal(gainers.passed_filters, 7);
-  assert.deepEqual(gainers.dropped, { not_a_stock: 1, other_listing: 1, incomplete: 1, wrong_direction: 1, small_company: 1, thin_trading: 1, stale: 1 });
+  assert.deepEqual(gainers.dropped, { not_a_stock: 1, other_listing: 1, duplicate: 0, incomplete: 1, other_currency: 0, wrong_direction: 1, small_company: 1, thin_trading: 1, stale: 1 });
   assert.deepEqual(gainers.items.map((item) => item.symbol), ['FAKEA', 'FAKEE', 'FAKEI', 'FAKEJ', 'FAKEK']);
   assert.deepEqual(gainers.items[0], { symbol: 'FAKEA', name: 'Made-up Alpha Inc.', price: 42.5, change_pct: 31.23, volume: 12000000, market_cap: 9100000000 });
 });
@@ -170,6 +172,7 @@ test('filterMovers: each rule on its own, at its boundary', () => {
   assert.equal(keeps({ regularMarketChangePercent: -3 }).dropped.wrong_direction, 1);
   assert.equal(keeps({ regularMarketChangePercent: 3 }, 'losers').dropped.wrong_direction, 1);
   assert.equal(keeps({ regularMarketChangePercent: -3 }, 'losers').items.length, 1);
+  assert.equal(keeps({ regularMarketChangePercent: 0 }, 'losers').dropped.wrong_direction, 1, 'an unchanged stock is not a loser');
   assert.equal(keeps({ regularMarketChangePercent: 0 }, 'actives').items.length, 1, 'direction does not matter for the most active list');
 });
 
@@ -181,6 +184,42 @@ test('filterMovers: an entry last traded on an earlier day is dropped as stale',
   assert.equal(result.date, market.dateInZone(NOW, 'America/New_York'));
   const none = market.filterMovers([], 'gainers', US_RULES, 'America/New_York');
   assert.deepEqual([none.date, none.fetched, none.passed_filters, none.items], [null, 0, 0, []]);
+});
+
+test('filterMovers: a stock listed twice is kept once, the first time it appears', () => {
+  const quotes = [quote({ symbol: 'FAKEX', regularMarketChangePercent: 9 }), quote({ symbol: 'FAKEY', regularMarketChangePercent: 7 }), quote({ symbol: 'FAKEX', regularMarketChangePercent: 8 })];
+  const result = market.filterMovers(quotes, 'gainers', US_RULES, 'America/New_York', 'USD');
+  assert.deepEqual(result.items.map((i) => [i.symbol, i.change_pct]), [['FAKEX', 9], ['FAKEY', 7]]);
+  assert.deepEqual([result.fetched, result.passed_filters, result.dropped.duplicate], [3, 2, 1]);
+  // A repeat is a repeat even when the first appearance was dropped for another reason.
+  const small = market.filterMovers([quote({ marketCap: 1 }), quote()], 'gainers', US_RULES, 'America/New_York', 'USD');
+  assert.deepEqual([small.items.length, small.dropped.small_company, small.dropped.duplicate], [0, 1, 1]);
+});
+
+test('filterMovers: an entry quoted in another currency is not held against the market\'s minimums', () => {
+  assert.equal(keeps({ currency: 'USD' }).items.length, 1);
+  const foreign = keeps({ currency: 'JPY', regularMarketPrice: 3000, marketCap: 3e11 });
+  assert.deepEqual([foreign.items.length, foreign.dropped.other_currency], [0, 1]);
+  assert.equal(keeps({}).items.length, 1, 'an entry that names no currency is kept');
+  // Without a market currency to compare with, nothing is dropped for it.
+  assert.equal(market.filterMovers([quote({ currency: 'JPY' })], 'gainers', US_RULES, 'America/New_York').items.length, 1);
+  // The data pack applies the market's own currency.
+  const pack = usPack((inputs) => { inputs.movers.gainers.data[0].currency = 'CAD'; });
+  assert.equal(pack.movers.gainers.dropped.other_currency, 1);
+  assert.ok(!pack.movers.gainers.items.some((item) => item.symbol === 'FAKEA'));
+  assert.equal(usPack().movers.gainers.dropped.other_currency, 0);
+});
+
+test('filterMovers: a Hong Kong renminbi counter is dropped, so a stock does not appear under two codes', () => {
+  const rules = market.MARKETS.hk.movers;
+  const hk = (symbol, currency) => quote({ symbol, currency, marketCap: 1e12, regularMarketVolume: 1e9 });
+  const both = market.filterMovers([hk('80700.HK', 'CNY'), hk('0700.HK', 'HKD')], 'actives', rules, 'Asia/Hong_Kong', 'HKD');
+  assert.deepEqual(both.items.map((i) => i.symbol), ['0700.HK']);
+  assert.deepEqual([both.dropped.other_listing, both.dropped.other_currency], [1, 0]);
+  // By its code alone, whatever currency the source names for it.
+  assert.equal(market.filterMovers([hk('80700.HK', 'HKD')], 'actives', rules, 'Asia/Hong_Kong', 'HKD').dropped.other_listing, 1);
+  // A four-digit code starting with 8 is an ordinary listing, and so is a five-digit code starting with another digit.
+  assert.deepEqual(market.filterMovers([hk('8083.HK', 'HKD'), hk('09988.HK', 'HKD')], 'actives', rules, 'Asia/Hong_Kong', 'HKD').items.map((i) => i.symbol), ['8083.HK', '09988.HK']);
 });
 
 test('filterMovers: each market keeps only its own exchange\'s listings', () => {
@@ -236,7 +275,7 @@ test('an index entry takes the day\'s change from the last two daily bars', () =
   assert.equal(entry.change_abs, rounded(last.close - previous.close));
   assert.equal(entry.change_pct, rounded(pctChange(last.close, previous.close), 2));
   assert.equal(entry.change_basis, 'daily_bars');
-  assert.deepEqual([entry.high, entry.low, entry.last_bar_date, entry.bars], [last.high, last.low, last.date, 600]);
+  assert.deepEqual([entry.high, entry.low, entry.last_bar_date, entry.previous_bar_date, entry.bars], [last.high, last.low, '2025-04-18', '2025-04-17', 600]);
   assert.deepEqual([entry.symbol, entry.name, entry.source_name, entry.is_benchmark, entry.currency], ['^GSPC', 'S&P 500', 'Synthetic 500', true, 'USD']);
   assert.deepEqual(missing, []);
   assert.deepEqual(notes, []);
@@ -286,6 +325,7 @@ test('an index with a single daily bar gets its close and the source\'s own chan
   assert.equal(entry.close, lastBar.close);
   assert.equal(entry.change_pct, -1.33);
   assert.equal(entry.change_basis, 'source_quote');
+  assert.equal(entry.previous_bar_date, null);
   assert.deepEqual([entry.previous_close, entry.change_abs, entry.ema20, entry.rsi14, entry.high_52w, entry.relative_volume, entry.ema_trend], [null, null, null, null, null, null, null]);
   assert.deepEqual(entry.performance_pct, { '5d': null, '1m': null, '3m': null, ytd: null, '1y': null });
   assert.equal(entry.bars, 1);
@@ -348,6 +388,67 @@ test('a latest bar whose close came from the quote is used, and noted', () => {
   assert.deepEqual(notes, ['^GSPC: the latest bar had no close yet, so its close is the latest quote from the same day.']);
 });
 
+// The empty latest close may be filled only from a quote of the same local
+// day that is not older than the bar. Each condition is checked on its own.
+test('an empty latest close is filled from the quote only when the quote is from that day and not older than the bar', () => {
+  const withQuote = (quoteTime) => {
+    const json = structuredClone(fixture.charts[BENCHMARK]);
+    const result = json.chart.result[0];
+    result.indicators.quote[0].close[599] = null;
+    Object.assign(result.meta, { regularMarketPrice: 1234.5, regularMarketTime: quoteTime });
+    return market.parseChart(json);
+  };
+  const opened = lastBar.t; // 10:30 local time on the last day
+  const sameDay = withQuote(opened + HOUR);
+  assert.deepEqual([sameDay.bars.length, sameDay.bars.at(-1).close, sameDay.lastCloseFromQuote], [600, 1234.5, true]);
+  assert.equal(withQuote(opened).bars.at(-1).close, 1234.5, 'a quote at the opening time counts');
+  // Later, but already the next local day: 04:00 UTC is midnight where this index trades.
+  const nextDay = withQuote(opened + 13.5 * HOUR);
+  assert.deepEqual([nextDay.bars.length, nextDay.bars.at(-1).date, nextDay.lastCloseFromQuote, nextDay.quoteDate], [599, '2025-04-17', false, '2025-04-19']);
+  assert.equal(withQuote(opened + 13.5 * HOUR - 1).bars.length, 600, 'one second before midnight is still that day');
+  // The same local day, but from before the bar opened.
+  const earlier = withQuote(opened - HOUR);
+  assert.deepEqual([earlier.bars.length, earlier.lastCloseFromQuote, earlier.quoteDate], [599, false, '2025-04-18']);
+  assert.equal(withQuote(opened - 1).bars.length, 599);
+});
+
+test('the 52-week range covers the bars of the last 365 days and no older one', () => {
+  const last = chart.bars.at(-1);
+  const at = (days) => chart.bars.findIndex((bar) => bar.t === last.t - days * DAY);
+  assert.ok(at(364) > 0 && at(365) > 0 && at(330) > 0, 'the fixture has bars 330, 364 and 365 days before the last');
+  const spike = (index, field, value) => entryOf((c) => { c.bars[index][field] = value; }).entry;
+  // A high 330 days back is the 52-week high; so is one 364 days back.
+  assert.equal(spike(at(330), 'high', 5000).high_52w, 5000);
+  assert.equal(spike(at(364), 'high', 5000).high_52w, 5000);
+  assert.equal(spike(at(364), 'low', 1).low_52w, 1);
+  // Exactly 365 days back is outside.
+  const plain = entryOf((c) => c).entry;
+  assert.equal(spike(at(365), 'high', 5000).high_52w, plain.high_52w);
+  assert.equal(spike(at(365), 'low', 1).low_52w, plain.low_52w);
+  assert.deepEqual([plain.high_52w, plain.low_52w], [1233.33, 1034.32]);
+  assert.equal(spike(at(330), 'high', 5000).pct_from_high_52w, rounded(pctChange(last.close, 5000), 2));
+  // The benchmark's levels use the same window.
+  const levelsWith = (index) => {
+    const copy = benchmarkChart();
+    copy.bars[index].high = 5000;
+    return market.benchmarkLevels(BENCHMARK, copy).resistances.at(-1);
+  };
+  assert.deepEqual([levelsWith(at(364)).level, levelsWith(at(364)).sources], [5000, ['high_52w']]);
+  assert.notEqual(levelsWith(at(365)).level, 5000);
+});
+
+test('a history shorter than 360 days is said to limit the 52-week range, a longer one is not', () => {
+  const bars = chart.bars, last = bars.at(-1);
+  const spanOf = (count) => (last.t - bars[bars.length - count].t) / DAY;
+  let count = 2;
+  while (count < bars.length && spanOf(count + 1) < 360) count++; // at most 600 steps
+  assert.ok(spanOf(count) < 360 && spanOf(count + 1) >= 360, `spans ${spanOf(count)} and ${spanOf(count + 1)}`);
+  const noted = (n) => entryOf((c) => { c.bars = c.bars.slice(-n); }).notes.filter((note) => note.includes('52-week range'));
+  assert.deepEqual(noted(count), [`^GSPC: price history covers only ${Math.round(spanOf(count))} days, so its 52-week range is the range since ${bars[bars.length - count].date}.`]);
+  assert.deepEqual(noted(count + 1), []);
+  assert.equal(noted(150).length, 1);
+});
+
 test('benchmark levels sit on the right side of the close, nearest first, and merge coincident ones', () => {
   const levels = market.benchmarkLevels(BENCHMARK, chart);
   assert.equal(levels.symbol, BENCHMARK);
@@ -366,6 +467,16 @@ test('benchmark levels sit on the right side of the close, nearest first, and me
   assert.equal(level('high_3m'), Math.max(...bars.filter((b) => b.t > lastBar.t - 91 * DAY).map((b) => b.high)));
   assert.equal(level('ema50'), rounded(market.ema(bars.map((b) => b.close), 50).at(-1)));
   assert.deepEqual(levels.resistances.at(-1).sources, ['high_3m', 'high_52w'], 'the 3-month high is also the 52-week high in the fixture');
+});
+
+test('benchmark levels count a day that arrives as two rows once', () => {
+  const twoRows = benchmarkChart(), oneRow = benchmarkChart();
+  const last = twoRows.bars.at(-1);
+  const later = { ...last, t: last.t + 6 * HOUR, close: last.close + 3, high: last.high + 3 };
+  twoRows.bars.push(later);
+  oneRow.bars[oneRow.bars.length - 1] = later;
+  assert.deepEqual(market.benchmarkLevels(BENCHMARK, twoRows), market.benchmarkLevels(BENCHMARK, oneRow));
+  assert.notDeepEqual(market.benchmarkLevels(BENCHMARK, twoRows), market.benchmarkLevels(BENCHMARK, chart));
 });
 
 test('sessionClose finds the end of the session the latest bar belongs to', () => {
@@ -392,8 +503,10 @@ test('the data pack has the documented top-level sections', () => {
   assert.equal(pack.schema_version, market.SCHEMA_VERSION);
   assert.deepEqual(pack.market, {
     code: 'us', name: 'United States', timezone: 'America/New_York', currency: 'USD', benchmark: '^GSPC',
-    trading_date: '2025-04-18', session_closed: true, data_as_of: new Date((lastBar.t + 23400) * 1000).toISOString(),
+    trading_date: '2025-04-18', session_closed: true, provisional_close: false,
+    data_as_of: new Date((lastBar.t + 23400) * 1000).toISOString(), generated_at: '2025-04-19T00:30:00.000Z',
   });
+  assert.equal(usPack(undefined, { now: NOW + 86400 }).market.generated_at, '2025-04-20T00:30:00.000Z');
   assert.deepEqual(pack.data_quality.sections, { indices: { status: 'ok' }, sectors: { status: 'ok' }, cross_asset: { status: 'ok' }, movers: { status: 'ok' }, news: { status: 'ok' } });
   assert.equal(pack.data_quality.source, 'Yahoo Finance');
 });
@@ -524,6 +637,7 @@ test('movers: three filtered lists with the rules that were applied', () => {
   const { filters } = pack.movers;
   assert.deepEqual([filters.min_market_cap, filters.min_traded_value, filters.currency, filters.kept_per_list], [2e9, 1e7, 'USD', 5]);
   assert.ok(filters.description.includes('2000000000 USD') && filters.description.includes('10000000 USD') && filters.description.includes('no exchange suffix'));
+  assert.ok(filters.description.includes('each stock once') && filters.description.includes('quoted in USD'));
 });
 
 test('movers: a list that failed, came back empty or is not offered is reported one by one', () => {
@@ -603,6 +717,128 @@ test('a benchmark with fewer than two daily bars cannot be briefed', () => {
   assertBriefError(() => usPack((inputs) => { inputs.charts['^GSPC'].data.bars.splice(0, 599); }), 'insufficient_data', 'Only 1 daily bar is available for the benchmark index ^GSPC');
   assertBriefError(() => usPack((inputs) => { inputs.charts['^GSPC'].data.bars.length = 0; }), 'insufficient_data', 'Only 0 daily bars are available');
   assert.doesNotThrow(() => usPack((inputs) => { inputs.charts['^GSPC'].data.bars.splice(0, 598); }));
+});
+
+test('a benchmark whose only two rows are the same day has one daily bar, which is too few', () => {
+  const sameDay = (inputs) => {
+    const bars = inputs.charts['^GSPC'].data.bars;
+    const last = bars.at(-1);
+    inputs.charts['^GSPC'].data.bars = [last, { ...last, t: last.t + 6 * HOUR }];
+  };
+  assertBriefError(() => usPack(sameDay), 'insufficient_data', 'Only 1 daily bar is available');
+});
+
+test('a quote dated after the last usable daily bar is pointed out', () => {
+  const noteOf = (quoteDate) => usPack((inputs) => { inputs.charts['^GSPC'].data.quoteDate = quoteDate; }).data_quality.notes.filter((n) => n.startsWith('The latest quote is dated'));
+  assert.deepEqual(noteOf('2025-04-21'), ['The latest quote is dated 2025-04-21 but the last usable daily bar is 2025-04-18; the figures here are as of 2025-04-18.']);
+  assert.deepEqual(noteOf('2025-04-18'), []);
+  assert.deepEqual(noteOf('2025-04-17'), []);
+  assert.deepEqual(noteOf(null), []);
+  // From the source's answer: the newest row has no prices and the quote is from the day after it.
+  const json = structuredClone(fixture.charts[BENCHMARK]);
+  const result = json.chart.result[0];
+  result.timestamp.push(lastBar.t + 3 * DAY);
+  for (const key of Object.keys(result.indicators.quote[0])) result.indicators.quote[0][key].push(null);
+  result.meta.regularMarketTime = lastBar.t + 4 * DAY;
+  const pack = usPack((inputs) => { inputs.charts['^GSPC'] = ok(market.parseChart(json)); });
+  assert.equal(pack.market.trading_date, '2025-04-18');
+  assert.ok(pack.data_quality.notes.some((n) => n.startsWith('The latest quote is dated 2025-04-22 but the last usable daily bar is 2025-04-18')));
+});
+
+// ── The gap behind the day's change ──────────────────────────────────────────
+
+const ALLOWED_GAP_DAYS = { us: 4, au: 5, hk: 6, cn: 11 };
+const longGapNotes = (pack) => pack.data_quality.notes.filter((n) => n.includes('unusually long gap between daily bars'));
+const otherDayNotes = (pack) => pack.data_quality.notes.filter((n) => n.includes('measured from another day'));
+
+test('a change measured across more days than the market\'s longest ordinary closure is pointed out', () => {
+  assert.deepEqual(Object.fromEntries(Object.entries(market.MARKETS).map(([code, config]) => [code, config.maxGapDays])), ALLOWED_GAP_DAYS);
+  assert.deepEqual([longGapNotes(pack), otherDayNotes(pack)], [[], []]);
+  for (const [code, config] of Object.entries(market.MARKETS)) {
+    const limit = ALLOWED_GAP_DAYS[code];
+    const sectorSymbol = config.sectors[0].symbol;
+    // One sector whose last two closes are `days` apart; midday UTC is the same date in every market's zone.
+    const packWith = (days) => {
+      const inputs = usInputs();
+      const end = Date.UTC(2025, 3, 18, 3, 0) / 1000;
+      const series = { [sectorSymbol]: [{ t: end - 40 * DAY, close: 9 }, { t: end - days * DAY, close: 10 }, { t: end, close: 11 }] };
+      return market.buildPack(code, { charts: { [config.indices[0].symbol]: inputs.charts['^GSPC'] }, spark: ok(series) }, { now: NOW });
+    };
+    assert.deepEqual(longGapNotes(packWith(limit)), [], `${code}: ${limit} days is an ordinary closure`);
+    const notes = longGapNotes(packWith(limit + 1));
+    assert.equal(notes.length, 1, `${code}: ${limit + 1} days is not`);
+    assert.ok(notes[0].includes(`${sectorSymbol} `) && notes[0].includes(`(${limit + 1} days)`) && notes[0].includes('do not call it a one-day move'), notes[0]);
+  }
+});
+
+test('a long gap is pointed out for an index and for a cross-asset item too, each with its two dates', () => {
+  const changed = usPack((inputs) => {
+    inputs.charts['^DJI'].data.bars.splice(-5, 4); // the last bar now follows the one of seven days before
+    const crypto = inputs.spark.data['BTC-USD']; // trades every day
+    crypto.splice(-6, 4);
+  });
+  const dow = changed.indices.find((i) => i.symbol === '^DJI');
+  assert.deepEqual([dow.last_bar_date, dow.previous_bar_date], ['2025-04-18', '2025-04-11']);
+  const crypto = changed.cross_asset.items.find((i) => i.symbol === 'BTC-USD');
+  assert.deepEqual([crypto.last_bar_date, crypto.previous_bar_date], ['2025-04-18', '2025-04-13']);
+  const notes = longGapNotes(changed);
+  assert.equal(notes.length, 1);
+  assert.ok(notes[0].includes('^DJI 2025-04-11 to 2025-04-18 (7 days), BTC-USD 2025-04-13 to 2025-04-18 (5 days)'), notes[0]);
+  // Four days is still ordinary for a cross-asset item.
+  assert.equal(market.CROSS_ASSET_MAX_GAP_DAYS, 4);
+  const fourDays = usPack((inputs) => { inputs.spark.data['BTC-USD'].splice(-5, 3); });
+  assert.equal(fourDays.cross_asset.items.find((i) => i.symbol === 'BTC-USD').previous_bar_date, '2025-04-14');
+  assert.deepEqual(longGapNotes(fourDays), []);
+});
+
+test('an index or sector measured from another day than the benchmark is pointed out', () => {
+  const changed = usPack((inputs) => {
+    inputs.charts['^IXIC'].data.bars.splice(-2, 1); // the source lacks the day before for this index
+    inputs.spark.data.XLK.splice(-2, 1);
+    inputs.spark.data['BTC-USD'].splice(-3, 1); // not on this market's calendar: not compared
+  });
+  assert.equal(changed.indices[1].previous_bar_date, '2025-04-16');
+  assert.equal(changed.sectors.items.find((s) => s.symbol === 'XLK').previous_bar_date, '2025-04-16');
+  assert.deepEqual(otherDayNotes(changed), ["The benchmark's change on 2025-04-18 is measured from 2025-04-17, but these items are measured from another day, so the source is probably missing a daily bar for one side: ^IXIC 2025-04-16, XLK 2025-04-16. Say so where their changes are compared with the benchmark's."]);
+  assert.deepEqual(longGapNotes(changed), []);
+  // When it is the benchmark that lacks the day, every other item is named.
+  const benchmark = usPack((inputs) => { inputs.charts['^GSPC'].data.bars.splice(-2, 1); });
+  assert.equal(benchmark.indices[0].previous_bar_date, '2025-04-16');
+  const [note] = otherDayNotes(benchmark);
+  assert.ok(note.includes('is measured from 2025-04-16') && note.includes('^IXIC 2025-04-17, ^DJI 2025-04-17, ^RUT 2025-04-17') && note.includes('XLE 2025-04-17'), note);
+  // An item dated another day altogether has its own note and is not repeated here.
+  const stale = usPack((inputs) => { inputs.charts['^DJI'].data.bars.pop(); });
+  assert.deepEqual(otherDayNotes(stale), []);
+});
+
+// ── Names ────────────────────────────────────────────────────────────────────
+
+// Written out a second time on purpose: a name moved to the wrong symbol in
+// the script's tables would otherwise go unnoticed.
+test('every symbol is given the name it stands for', () => {
+  const names = (entries) => Object.fromEntries(entries.map((entry) => [entry.symbol, entry.name]));
+  assert.deepEqual(names(market.MARKETS.us.indices), { '^GSPC': 'S&P 500', '^IXIC': 'Nasdaq Composite', '^DJI': 'Dow Jones Industrial Average', '^RUT': 'Russell 2000' });
+  assert.deepEqual(names(market.MARKETS.au.indices), { '^AXJO': 'S&P/ASX 200', '^AORD': 'All Ordinaries', '^AXSO': 'S&P/ASX Small Ordinaries' });
+  assert.deepEqual(names(market.MARKETS.hk.indices), { '^HSI': 'Hang Seng Index', '^HSCE': 'Hang Seng China Enterprises Index', 'HSTECH.HK': 'Hang Seng TECH Index' });
+  assert.deepEqual(names(market.MARKETS.cn.indices), { '000001.SS': 'SSE Composite Index', '399001.SZ': 'Shenzhen Component Index', '000300.SS': 'CSI 300 Index', '399006.SZ': 'ChiNext Index', '000688.SS': 'STAR 50 Index' });
+  assert.deepEqual(names(market.MARKETS.us.sectors), {
+    XLK: 'Technology', XLF: 'Financials', XLE: 'Energy', XLV: 'Health Care', XLY: 'Consumer Discretionary', XLP: 'Consumer Staples',
+    XLI: 'Industrials', XLB: 'Materials', XLU: 'Utilities', XLRE: 'Real Estate', XLC: 'Communication Services',
+  });
+  assert.deepEqual(names(market.MARKETS.au.sectors), {
+    '^AXFJ': 'Financials', '^AXMJ': 'Materials', '^AXEJ': 'Energy', '^AXHJ': 'Health Care', '^AXIJ': 'Information Technology', '^AXDJ': 'Consumer Discretionary',
+    '^AXSJ': 'Consumer Staples', '^AXNJ': 'Industrials', '^AXUJ': 'Utilities', '^AXTJ': 'Communication Services', '^AXPJ': 'A-REIT',
+  });
+  assert.deepEqual(names(market.MARKETS.hk.sectors), { '^HSNF': 'Finance', '^HSNP': 'Properties', '^HSNU': 'Utilities', '^HSNC': 'Commerce and Industry' });
+  assert.deepEqual(names(market.MARKETS.cn.sectors), {
+    '512880.SS': 'Securities brokers', '512800.SS': 'Banks', '512480.SS': 'Semiconductors', '512170.SS': 'Medical', '512690.SS': 'Liquor', '159928.SZ': 'Consumer staples',
+    '515030.SS': 'New-energy vehicles', '515790.SS': 'Photovoltaics', '512400.SS': 'Non-ferrous metals', '515220.SS': 'Coal', '512660.SS': 'Defence', '512200.SS': 'Real estate',
+  });
+  assert.deepEqual(Object.fromEntries(Object.entries(market.CROSS_ASSETS).map(([symbol, entry]) => [symbol, entry.name])), {
+    '^GSPC': 'S&P 500', '^VIX': 'CBOE Volatility Index (VIX)', '^TNX': 'US 10-year Treasury yield', 'DX-Y.NYB': 'US Dollar Index',
+    'CL=F': 'WTI crude oil, front-month future', 'GC=F': 'Gold, front-month future', 'HG=F': 'Copper, front-month future',
+    'AUDUSD=X': 'AUD/USD', 'USDCNY=X': 'USD/CNY', 'USDHKD=X': 'USD/HKD', 'BTC-USD': 'Bitcoin in US dollars',
+  });
 });
 
 test('what a market cannot offer is listed as missing from the start', () => {
@@ -715,6 +951,30 @@ test('command line: a benchmark with one daily bar exits 5', () => {
   assert.match(result.stderr, /^error\[insufficient_data\]: Only 1 daily bar is available for the benchmark index 000001\.SS/);
 });
 
+test('command line: an unexpected failure exits 1 with nothing on standard output', () => {
+  const result = stubbed('broken', 'us');
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, '');
+  assert.match(result.stderr, /^error\[internal\]: /);
+  assert.doesNotMatch(result.stderr, /Usage:/);
+});
+
+test('command line: a runtime without fetch exits 6 and says which Node.js is needed', () => {
+  const result = stubbed('no-fetch', 'us');
+  assert.equal(result.status, 6);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr.trim(), `error[runtime]: This script needs Node.js 18 or newer. This is Node.js ${process.version}, which has no built-in fetch.`);
+  // Bad input is still reported as bad input, and --help still works.
+  assert.equal(stubbed('no-fetch', 'jp').status, 2);
+  assert.equal(stubbed('no-fetch', '--help').status, 0);
+});
+
+test('run: without a fetch to use, it fails before anything else, with the runtime error', async () => {
+  await assert.rejects(market.run(['us'], { fetchImpl: null }), (error) => error instanceof market.BriefError && error.code === 'runtime');
+  await assert.rejects(market.run(['us'], { fetchImpl: 'fetch' }), (error) => error.code === 'runtime');
+  assert.equal(market.EXIT_CODES.runtime, 6);
+});
+
 test('command line: a full run prints the data pack as JSON, on one line with --compact', () => {
   const pretty = stubbed('healthy', 'us', '--no-news');
   assert.equal(pretty.status, 0, pretty.stderr);
@@ -750,7 +1010,7 @@ test('importing the module does not run the command line', () => {
 });
 
 test('every failure code has an exit status, and none is 0 or 1', () => {
-  assert.deepEqual(market.EXIT_CODES, { usage: 2, not_found: 3, network: 4, rate_limited: 4, auth: 4, insufficient_data: 5 });
+  assert.deepEqual(market.EXIT_CODES, { usage: 2, not_found: 3, network: 4, rate_limited: 4, auth: 4, insufficient_data: 5, runtime: 6 });
 });
 
 test('each market applies its own minimums to the mover lists', () => {

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import * as market from '../skills/market-close-brief/scripts/market.mjs';
-import { NOW, ok, replay, usInputs, usPack } from './tools/market-fixture.mjs';
+import { auPack, NOW, ok, replay, usInputs, usPack } from './tools/market-fixture.mjs';
 
 const SKILL_DIR = fileURLToPath(new URL('../skills/market-close-brief/', import.meta.url));
 const read = (relative) => readFileSync(join(SKILL_DIR, relative), 'utf8');
@@ -40,6 +40,7 @@ function packs() {
     }),
     usPack((i) => { i.spark = { ok: false, code: 'network', message: 'x' }; delete i.movers; }),
     market.buildPack('cn', { charts: { '000001.SS': inputs.charts['^GSPC'] }, spark: inputs.spark, movers: { actives: ok([]) } }, { now: NOW }),
+    auPack(),
   ];
 }
 function keysOf(values) {
@@ -128,8 +129,55 @@ test('SKILL.md documents exactly the options and markets the script accepts', ()
 
 test('SKILL.md lists the exit codes the script uses', () => {
   const documented = [...skill.matchAll(/^\| (\d) \|/gm)].map((m) => Number(m[1])).sort();
-  const used = [...new Set(Object.values(market.EXIT_CODES))].sort();
+  // 1 is what the script exits with on an error it has no code for; a test
+  // in market.test.mjs runs the command line into one.
+  const used = [1, ...new Set(Object.values(market.EXIT_CODES))].sort();
   assert.deepEqual(documented, used);
+  const row = (code) => skill.split('\n').find((line) => line.startsWith(`| ${code} |`));
+  assert.ok(row(market.EXIT_CODES.runtime).includes('Node.js 18 or newer'));
+  assert.ok(row(market.EXIT_CODES.auth).includes('refusing the request'), 'exit 4 also covers a refused request');
+  assert.ok(row(1).includes('Do not retry'));
+});
+
+test('SKILL.md and the template say what to do for each state of the session, and for a close that is provisional', () => {
+  const template = read('references/report-template.md');
+  const states = new Set();
+  const provisional = new Set();
+  const inputs = () => usInputs();
+  const close = inputs().charts['^GSPC'].data.meta.currentTradingPeriod.regular.end;
+  const cases = [
+    usPack(),
+    usPack(undefined, { now: close - 600 }),
+    usPack(undefined, { now: close + 600 }),
+    usPack((i) => { delete i.charts['^GSPC'].data.meta.currentTradingPeriod; }),
+  ];
+  for (const pack of cases) { states.add(pack.market.session_closed); provisional.add(pack.market.provisional_close); }
+  assert.deepEqual([...states], [true, false, null]);
+  assert.deepEqual([...provisional], [false, true, null]);
+  for (const [name, text] of [['SKILL.md', skill], ['report-template.md', template]]) {
+    for (const value of states) assert.ok(text.includes(`\`${value}\``), `${name} should say what to do when session_closed is ${value}`);
+    for (const field of ['market.session_closed', 'market.provisional_close', 'market.generated_at', 'market.data_as_of', 'trades_past_close', 'bar_complete']) {
+      assert.ok(text.includes(field), `${name} should mention ${field}`);
+    }
+  }
+  assert.ok(skill.replace(/\s+/g, ' ').includes('Treat anything other than `true` as not closed.'));
+  assert.ok(template.replace(/\s+/g, ' ').includes('Write "closed" only when it is `true`.'));
+  // Each state has its own instruction in the template, not just a mention.
+  const flat = template.replace(/\s+/g, ' ');
+  assert.ok(flat.includes('- `false`: say the session is still open, that this is not a closing brief yet'));
+  assert.ok(flat.includes('- `null`: the source did not say whether the session has closed. Say that it is not known'));
+  assert.ok(flat.includes('If `market.provisional_close` is true, add a line directly under the header'));
+  // And the rule for cross-asset figures that are not readings at the close names the two fields that decide it.
+  const rule = 'whose `trades_past_close` is true or whose `bar_complete` is false';
+  assert.ok(flat.includes(`Items ${rule} are not readings at this market's close`));
+  assert.ok(flat.includes(`A cross-asset item ${rule} does not belong in this paragraph`));
+  assert.ok(skill.replace(/\s+/g, ' ').includes(`A cross-asset item ${rule} is not a reading at this market's close`));
+  for (const phrase of ['刚收盘，数字可能还不是最终收盘值', '尚不能确认该交易日是否已收盘', '截至取数时', 'as of the fetch', 'may not be the final closing values']) {
+    assert.ok(template.replace(/\s+/g, ' ').includes(phrase), `the template should give the wording "${phrase}"`);
+  }
+  // The fetch time comes from the data pack, not from the writer's idea of today.
+  for (const placeholder of ['<today>', '<今天>']) assert.ok(!template.includes(placeholder), placeholder);
+  assert.ok(read('references/data-pack.md').includes('`generated_at`'));
 });
 
 test('SKILL.md states the request counts that the script is measured to make', async () => {
@@ -170,6 +218,12 @@ test('data-pack.md gives the thresholds the script applies', () => {
   assert.ok(reference.includes('more than 50 times the 20-day average or less than a fiftieth of it'));
   assert.ok(reference.includes('exactly the same daily volumes as an index listed before it'));
   assert.ok(reference.includes(`The first ${{ 5: 'five' }[pack.movers.filters.kept_per_list]} that passed`));
+  // The session and the cross-asset timing rules.
+  assert.ok(reference.includes(`is true for ${{ 120: 'two hours' }[market.PROVISIONAL_CLOSE_MINUTES]} after the scheduled end`));
+  assert.ok(reference.includes(`stamped more than ${{ 5: 'five' }[market.EARLY_QUOTE_TOLERANCE_MINUTES]} minutes before the scheduled end`));
+  assert.ok(reference.includes(`goes on trading more than ${market.CLOSE_TOLERANCE_MINUTES} minutes after this market's session ended`));
+  const gaps = market.MARKET_CODES.map((code) => market.MARKETS[code].maxGapDays);
+  assert.ok(reference.includes(`more than ${gaps[0]} calendar days for the US, ${gaps[1]} for Australia, ${gaps[2]} for Hong Kong, ${gaps[3]} for mainland China, and ${market.CROSS_ASSET_MAX_GAP_DAYS} for cross-asset items`));
   const counts = Object.values(market.MARKETS).map((m) => m.sectors.length);
   assert.deepEqual(counts, [11, 11, 4, 12]);
   assert.ok(reference.includes('eleven sector funds for the US, eleven S&P/ASX 200 sector indices for Australia, four Hang Seng sub-indices for Hong Kong, twelve industry funds for mainland China'));

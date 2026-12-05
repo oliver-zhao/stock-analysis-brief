@@ -15,8 +15,13 @@ const answer = (status, body) => ({
   text: async () => JSON.stringify(body),
 });
 
-globalThis.fetch = async (url) => {
+// 'broken': an answer whose content cannot even be looked at, which the script
+// has no error of its own for.
+const broken = () => ({ chart: { get result() { throw new TypeError('stub: unreadable answer'); } } });
+
+globalThis.fetch = mode === 'no-fetch' ? undefined : async (url) => {
   if (mode === 'offline') throw new Error('getaddrinfo ENOTFOUND');
+  if (mode === 'broken') return answer(200, broken());
   if (mode === 'rate-limited') return answer(429, {});
   if (mode === 'not-found') return answer(404, {});
   const { pathname, searchParams } = new URL(url);

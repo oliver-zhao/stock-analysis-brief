@@ -5,9 +5,10 @@
 // movers and headlines, and prints a JSON data pack with locally computed
 // figures. No dependencies; needs Node.js 18 or newer.
 //
-// Network: query1.finance.yahoo.com, query2.finance.yahoo.com and
-// feeds.finance.yahoo.com only. The script reads no environment variables,
-// writes no files and starts no child processes.
+// Network: requests go to query1.finance.yahoo.com, query2.finance.yahoo.com
+// and feeds.finance.yahoo.com only (redirects are followed, as fetch does by
+// default). The script reads no environment variables, writes no files and
+// starts no child processes.
 //
 // Usage: node market.mjs <us|au|hk|cn> [--no-news] [--no-movers] [--compact]
 //
@@ -15,6 +16,7 @@
 // its folder, so nothing here imports from another skill. The HTTP, chart,
 // indicator and news functions are the same as in stock-analysis-brief's
 // stock.mjs, and tests/shared.test.mjs checks that they stay the same.
+// Exit code 6 (no fetch in this runtime) exists only here.
 
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -28,6 +30,7 @@ export const EXIT_CODES = {
   rate_limited: 4,
   auth: 4,
   insufficient_data: 5,
+  runtime: 6,
 };
 
 export class BriefError extends Error {
@@ -42,19 +45,24 @@ export class BriefError extends Error {
 // Names, kinds and time zones are kept here because the batch endpoint used
 // for sectors and cross-asset items returns closes only.
 
-/** Cross-asset references. `timezone` is the one the source dates each daily bar in. */
+/**
+ * Cross-asset references. `timezone` is the one the source dates each daily
+ * bar in. `barMinutes` is how long after its opening timestamp a daily bar
+ * runs, from the trading hours the source reports for the instrument: the
+ * futures, currencies and crypto have day-long bars.
+ */
 export const CROSS_ASSETS = {
-  '^GSPC': { name: 'S&P 500', kind: 'equity_index', timezone: 'America/New_York' },
-  '^VIX': { name: 'CBOE Volatility Index (VIX)', kind: 'volatility_index', timezone: 'America/Chicago' },
-  '^TNX': { name: 'US 10-year Treasury yield', kind: 'yield', timezone: 'America/Chicago' },
-  'DX-Y.NYB': { name: 'US Dollar Index', kind: 'currency_index', timezone: 'America/New_York' },
-  'CL=F': { name: 'WTI crude oil, front-month future', kind: 'commodity_future', timezone: 'America/New_York' },
-  'GC=F': { name: 'Gold, front-month future', kind: 'commodity_future', timezone: 'America/New_York' },
-  'HG=F': { name: 'Copper, front-month future', kind: 'commodity_future', timezone: 'America/New_York' },
-  'AUDUSD=X': { name: 'AUD/USD', kind: 'fx', timezone: 'Europe/London' },
-  'USDCNY=X': { name: 'USD/CNY', kind: 'fx', timezone: 'Europe/London' },
-  'USDHKD=X': { name: 'USD/HKD', kind: 'fx', timezone: 'Europe/London' },
-  'BTC-USD': { name: 'Bitcoin in US dollars', kind: 'crypto', timezone: 'UTC' },
+  '^GSPC': { name: 'S&P 500', kind: 'equity_index', timezone: 'America/New_York', barMinutes: 390 },
+  '^VIX': { name: 'CBOE Volatility Index (VIX)', kind: 'volatility_index', timezone: 'America/Chicago', barMinutes: 795 },
+  '^TNX': { name: 'US 10-year Treasury yield', kind: 'yield', timezone: 'America/Chicago', barMinutes: 400 },
+  'DX-Y.NYB': { name: 'US Dollar Index', kind: 'currency_index', timezone: 'America/New_York', barMinutes: 1440 },
+  'CL=F': { name: 'WTI crude oil, front-month future', kind: 'commodity_future', timezone: 'America/New_York', barMinutes: 1440 },
+  'GC=F': { name: 'Gold, front-month future', kind: 'commodity_future', timezone: 'America/New_York', barMinutes: 1440 },
+  'HG=F': { name: 'Copper, front-month future', kind: 'commodity_future', timezone: 'America/New_York', barMinutes: 1440 },
+  'AUDUSD=X': { name: 'AUD/USD', kind: 'fx', timezone: 'Europe/London', barMinutes: 1440 },
+  'USDCNY=X': { name: 'USD/CNY', kind: 'fx', timezone: 'Europe/London', barMinutes: 1440 },
+  'USDHKD=X': { name: 'USD/HKD', kind: 'fx', timezone: 'Europe/London', barMinutes: 1440 },
+  'BTC-USD': { name: 'Bitcoin in US dollars', kind: 'crypto', timezone: 'UTC', barMinutes: 1440 },
 };
 
 const sector = (kind) => (symbol, name) => ({ symbol, name, kind });
@@ -79,6 +87,7 @@ export const MARKETS = {
     ],
     sectorNote: 'Sector figures are Select Sector SPDR exchange-traded funds used as proxies, not official sector indices.',
     crossAssets: ['^VIX', '^TNX', 'DX-Y.NYB', 'CL=F', 'GC=F', 'HG=F', 'BTC-USD'],
+    maxGapDays: 4,
     movers: {
       lists: { gainers: 'day_gainers', losers: 'day_losers', actives: 'most_actives' },
       count: 50,
@@ -105,6 +114,7 @@ export const MARKETS = {
     ],
     sectorNote: null,
     crossAssets: ['^GSPC', '^VIX', '^TNX', 'DX-Y.NYB', 'AUDUSD=X', 'CL=F', 'GC=F', 'HG=F'],
+    maxGapDays: 5,
     movers: {
       lists: { gainers: 'day_gainers_au', losers: 'day_losers_au', actives: 'most_actives_au' },
       count: 250, // the lists are dominated by penny stocks, so many more are fetched than kept
@@ -130,11 +140,14 @@ export const MARKETS = {
     ],
     sectorNote: 'Only the four Hang Seng sub-indices are available, so the sector picture is coarse: Commerce and Industry covers most technology, consumer and industrial companies.',
     crossAssets: ['^GSPC', '^VIX', '^TNX', 'DX-Y.NYB', 'USDHKD=X', 'USDCNY=X', 'CL=F', 'GC=F'],
+    maxGapDays: 6,
     movers: {
       lists: { gainers: 'day_gainers_hk', losers: 'day_losers_hk', actives: 'most_actives_hk' },
       count: 50,
-      listing: /^\d{4,5}\.HK$/,
-      listingRule: 'a Hong Kong listing (.HK)',
+      // Five-digit codes starting with 8 are the renminbi counters of stocks
+      // that also trade in Hong Kong dollars under their main code.
+      listing: /^(?!8\d{4}\.HK$)\d{4,5}\.HK$/,
+      listingRule: 'a Hong Kong listing (.HK); renminbi counters (five-digit codes starting with 8) are dropped',
       minMarketCap: 2e9,
       minTradedValue: 1e7,
     },
@@ -159,6 +172,7 @@ export const MARKETS = {
     ],
     sectorNote: 'Sector figures are twelve industry exchange-traded funds used as proxies, not official sector indices; they do not cover every industry.',
     crossAssets: ['^GSPC', '^VIX', '^TNX', 'DX-Y.NYB', 'USDCNY=X', 'CL=F', 'GC=F', 'HG=F'],
+    maxGapDays: 11,
     movers: {
       // The source has no gainers or losers list for this market.
       lists: { gainers: null, losers: null, actives: 'most_actives_cn' },
@@ -172,6 +186,14 @@ export const MARKETS = {
 };
 
 export const MARKET_CODES = Object.keys(MARKETS);
+
+// `maxGapDays` above and this figure are the longest runs of calendar days
+// between two consecutive daily bars that count as an ordinary closure: the
+// longest found in ten years of each benchmark's history when this was
+// written (a long weekend in the US, Easter in Australia, Lunar New Year in
+// Hong Kong and mainland China). Cross-asset items follow the US calendar or
+// trade on more days than it.
+export const CROSS_ASSET_MAX_GAP_DAYS = 4;
 
 // ── HTTP ─────────────────────────────────────────────────────────────────────
 
@@ -666,7 +688,7 @@ export function indexEntry(config, chart, { missing = [], notes = [] } = {}) {
     bars: bars.length,
   };
   const empty = {
-    last_bar_date: null, close: null, previous_close: null, change_abs: null, change_pct: null, change_basis: null,
+    last_bar_date: null, previous_bar_date: null, close: null, previous_close: null, change_abs: null, change_pct: null, change_basis: null,
     high: null, low: null,
     performance_pct: { '5d': null, '1m': null, '3m': null, ytd: null, '1y': null },
     high_52w: null, low_52w: null, pct_from_high_52w: null, pct_from_low_52w: null,
@@ -750,6 +772,7 @@ export function indexEntry(config, chart, { missing = [], notes = [] } = {}) {
   return {
     ...base,
     last_bar_date: last.date,
+    previous_bar_date: previous.date,
     close: round(last.close),
     previous_close: round(previous.close),
     change_abs: round(last.close - previous.close),
@@ -810,11 +833,63 @@ export function benchmarkLevels(symbol, chart) {
  * session only, so the same hours are assumed for the day of the latest bar.
  */
 export function sessionClose(meta, last, now) {
-  const session = meta.currentTradingPeriod?.regular;
-  if (!session || !isNum(session.start) || !isNum(session.end) || session.end <= session.start) return Math.min(last.t + 6 * HOUR, now);
+  const session = regularSession(meta);
+  if (!session) return Math.min(last.t + 6 * HOUR, now);
   const middle = (session.start + session.end) / 2;
   const daysBack = Math.round((middle - last.t) / DAY);
   return Math.min(session.end - daysBack * DAY, now);
+}
+
+/** The regular trading period the source describes, or null when it gives none that makes sense. */
+function regularSession(meta) {
+  const session = meta.currentTradingPeriod?.regular;
+  return session && isNum(session.start) && isNum(session.end) && session.end > session.start ? session : null;
+}
+
+// For this long after the scheduled end of a session the close is reported
+// as provisional. The source has been seen to stamp an index's final value
+// as late as 85 minutes after the scheduled end (the S&P/ASX 200; about 40
+// minutes for the S&P 500), so two hours covers that with some margin.
+export const PROVISIONAL_CLOSE_MINUTES = 120;
+// A final quote can be stamped a little before the scheduled end (the Hang
+// Seng's is, by a minute or two). Only a quote earlier than this is taken to
+// be a delayed one.
+export const EARLY_QUOTE_TOLERANCE_MINUTES = 5;
+
+/**
+ * Whether the session of the benchmark's latest bar has closed, and whether
+ * its closing figures can be relied on yet.
+ *   closed       true, false, or null when the source gives no trading hours
+ *   provisional  true when closed but the figures may not be final: the
+ *                session ended less than two hours ago, or the latest quote
+ *                is stamped clearly before the session's end
+ *   notes        what to tell the reader
+ */
+export function sessionState(meta, last, now) {
+  const session = regularSession(meta);
+  if (!session) {
+    return {
+      closed: null, provisional: null,
+      notes: [`The source did not give this market's trading hours, so it is not known whether the session of ${last.date} has closed. Do not present the figures as closing figures: say that it is not known whether the session has closed, and give the time of the data.`],
+    };
+  }
+  if (last.t >= session.start && now < session.end) {
+    return {
+      closed: false, provisional: false,
+      notes: ['The trading session is still in progress: this is not a closing brief yet. Index, sector and mover figures are as of the latest quote and will change before the close; volumes are partial.'],
+    };
+  }
+  const notes = [];
+  const sinceEnd = now - sessionClose(meta, last, Infinity);
+  if (sinceEnd >= 0 && sinceEnd < PROVISIONAL_CLOSE_MINUTES * 60) {
+    notes.push(`The session's scheduled end was ${Math.floor(sinceEnd / 60)} minutes before the data was fetched. Just after a close the source may still be showing a delayed quote and may not have published the day's volume, so index, sector and mover figures may not be the final closing values. Say in the brief that the market has just closed and the figures may not be final.`);
+  }
+  // Only while the source still describes the latest bar's own session.
+  const quoteTime = meta.regularMarketTime;
+  if (last.t >= session.start && isNum(quoteTime) && quoteTime < session.end - EARLY_QUOTE_TOLERANCE_MINUTES * 60) {
+    notes.push(`The benchmark's latest quote is stamped ${Math.round((session.end - quoteTime) / 60)} minutes before the session's scheduled end, so it may be a delayed quote rather than the closing value. Say in the brief that the figures may not be the final closing values.`);
+  }
+  return { closed: true, provisional: notes.length > 0, notes };
 }
 
 // ── Sectors and cross-asset ──────────────────────────────────────────────────
@@ -824,7 +899,14 @@ export function sessionClose(meta, last, now) {
  * latest point at or before `notAfter`. Null when there is no such point.
  */
 export function seriesReading(points, timeZone, { notAfter = Infinity } = {}) {
-  const dated = onePerDate(points.filter((point) => point.t <= notAfter).map((point) => ({ ...point, date: dateInZone(point.t, timeZone) })));
+  return readingOf(datedSeries(points, timeZone, notAfter));
+}
+
+function datedSeries(points, timeZone, notAfter) {
+  return onePerDate(points.filter((point) => point.t <= notAfter).map((point) => ({ ...point, date: dateInZone(point.t, timeZone) })));
+}
+
+function readingOf(dated) {
   if (dated.length === 0) return null;
   const lastIndex = dated.length - 1;
   const last = dated[lastIndex];
@@ -835,6 +917,7 @@ export function seriesReading(points, timeZone, { notAfter = Infinity } = {}) {
   }
   return {
     last_bar_date: last.date,
+    previous_bar_date: previous ? previous.date : null,
     close: round(last.close),
     change_abs: previous ? round(last.close - previous.close) : null,
     change_pct: round(pct(last.close, previous?.close), 2),
@@ -849,6 +932,12 @@ export function seriesReading(points, timeZone, { notAfter = Infinity } = {}) {
 // this long when the market closed. Without this, a bar that opened minutes
 // before the close would be reported as that day's move.
 export const CROSS_ASSET_LEAD_HOURS = 4;
+// A bar that ends within this long after the market's close is treated as
+// closing with it: the VIX's day ends 15 minutes after US stocks stop.
+export const CLOSE_TOLERANCE_MINUTES = 30;
+
+/** Calendar days from one YYYY-MM-DD date to a later one. */
+const daysBetween = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / (DAY * 1000));
 
 // ── Movers ───────────────────────────────────────────────────────────────────
 
@@ -857,16 +946,22 @@ const MOVERS_KEPT = 5;
 /**
  * Filter one of the source's stock lists down to entries worth reporting.
  * Returns the newest trading date in the list, how many entries were
- * dropped for each reason, and the first five that remain.
+ * dropped for each reason, and the first five that remain. `currency` is the
+ * market's: an entry quoted in another one cannot be held against the
+ * minimums, which are in the market's currency, and is dropped.
  */
-export function filterMovers(quotes, list, rules, timeZone) {
-  const dropped = { not_a_stock: 0, other_listing: 0, incomplete: 0, wrong_direction: 0, small_company: 0, thin_trading: 0, stale: 0 };
+export function filterMovers(quotes, list, rules, timeZone, currency = null) {
+  const dropped = { not_a_stock: 0, other_listing: 0, duplicate: 0, incomplete: 0, other_currency: 0, wrong_direction: 0, small_company: 0, thin_trading: 0, stale: 0 };
   const candidates = [];
+  const seen = new Set();
   for (const quote of quotes) {
     const { symbol, regularMarketPrice: price, regularMarketChangePercent: change, regularMarketVolume: volume, marketCap, regularMarketTime: time } = quote ?? {};
     if (quote?.quoteType !== 'EQUITY') { dropped.not_a_stock++; continue; }
     if (typeof symbol !== 'string' || !rules.listing.test(symbol)) { dropped.other_listing++; continue; }
+    if (seen.has(symbol)) { dropped.duplicate++; continue; }
+    seen.add(symbol);
     if (![price, change, volume, marketCap, time].every(isNum) || price <= 0) { dropped.incomplete++; continue; }
+    if (currency != null && typeof quote.currency === 'string' && quote.currency !== currency) { dropped.other_currency++; continue; }
     if ((list === 'gainers' && change <= 0) || (list === 'losers' && change >= 0)) { dropped.wrong_direction++; continue; }
     if (marketCap < rules.minMarketCap) { dropped.small_company++; continue; }
     if (price * volume < rules.minTradedValue) { dropped.thin_trading++; continue; }
@@ -917,11 +1012,8 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
   const sections = {};
   const last = benchmarkBars[benchmarkBars.length - 1];
   const tradingDate = last.date;
-  const session = benchmarkChart.meta.currentTradingPeriod?.regular;
-  const inProgress = Boolean(session && last.t >= session.start && now < session.end);
-  if (inProgress) {
-    notes.push('The trading session is still in progress: this is not a closing brief yet. Index, sector and mover figures are as of the latest quote and will change before the close; volumes are partial.');
-  }
+  const state = sessionState(benchmarkChart.meta, last, now);
+  notes.push(...state.notes);
   if (benchmarkChart.quoteDate && benchmarkChart.quoteDate > tradingDate) {
     notes.push(`The latest quote is dated ${benchmarkChart.quoteDate} but the last usable daily bar is ${tradingDate}; the figures here are as of ${tradingDate}.`);
   }
@@ -929,6 +1021,16 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
   // Indices.
   const indices = [];
   const otherDates = [], quoted = [], volumesSeen = [];
+  // Items whose day's change runs over more days than a usual closure, and
+  // items of this market that measure it from another day than the benchmark.
+  const longGaps = [], otherPrevious = [];
+  const previousDate = benchmarkBars[benchmarkBars.length - 2].date;
+  const checkPrevious = (item, limit, sameCalendar) => {
+    if (item.previous_bar_date == null) return;
+    const days = daysBetween(item.previous_bar_date, item.last_bar_date);
+    if (days > limit) longGaps.push(`${item.symbol} ${item.previous_bar_date} to ${item.last_bar_date} (${days} days)`);
+    if (sameCalendar && item.last_bar_date === tradingDate && item.previous_bar_date !== previousDate) otherPrevious.push(`${item.symbol} ${item.previous_bar_date}`);
+  };
   for (const config of market.indices) {
     const outcome = inputs.charts?.[config.symbol];
     if (!outcome?.ok) {
@@ -948,6 +1050,7 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
     }
     if (entry.last_bar_date && entry.last_bar_date !== tradingDate) otherDates.push(`${config.symbol} ${entry.last_bar_date}`);
     if (entry.change_basis === 'source_quote') quoted.push(config.symbol);
+    checkPrevious(entry, market.maxGapDays, true);
     indices.push(entry);
   }
   if (otherDates.length > 0) notes.push(`These indices are dated differently from the trading date (${tradingDate}): ${otherDates.join(', ')}. Give each with its own date.`);
@@ -970,7 +1073,9 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
         missing.push({ field: `sectors[${config.symbol}]`, reason: reading ? 'the source returned a single close, so no change can be computed' : 'the source returned no closes for it' });
         continue;
       }
-      items.push({ symbol: config.symbol, name: config.name, kind: config.kind, ...reading, on_trading_date: reading.last_bar_date === tradingDate });
+      const item = { symbol: config.symbol, name: config.name, kind: config.kind, ...reading, on_trading_date: reading.last_bar_date === tradingDate };
+      checkPrevious(item, market.maxGapDays, true);
+      items.push(item);
     }
     items.sort((a, b) => b.change_pct - a.change_pct);
     const current = items.filter((item) => item.on_trading_date);
@@ -991,23 +1096,44 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
   let crossAsset = null;
   if (sparkFailure) sections.cross_asset = sparkFailure;
   else {
-    const notAfter = sessionClose(benchmarkChart.meta, last, now) - CROSS_ASSET_LEAD_HOURS * HOUR;
+    const marketClose = sessionClose(benchmarkChart.meta, last, now);
+    const notAfter = marketClose - CROSS_ASSET_LEAD_HOURS * HOUR;
     const items = [];
     for (const symbol of market.crossAssets) {
       const config = CROSS_ASSETS[symbol];
-      const reading = seriesReading(series[symbol] ?? [], config.timezone, { notAfter });
+      const dated = datedSeries(series[symbol] ?? [], config.timezone, notAfter);
+      const reading = readingOf(dated);
       if (!reading) {
         missing.push({ field: `cross_asset[${symbol}]`, reason: 'the source returned no closes for it' });
         continue;
       }
-      items.push({ symbol, name: config.name, kind: config.kind, ...reading, on_trading_date: reading.last_bar_date === tradingDate });
+      // When the bar that was picked stops trading. Its close is a reading
+      // at this market's close only if that is not after the close.
+      const barEnd = dated[dated.length - 1].t + config.barMinutes * 60;
+      const item = {
+        symbol, name: config.name, kind: config.kind, ...reading,
+        on_trading_date: reading.last_bar_date === tradingDate,
+        trades_past_close: barEnd > marketClose + CLOSE_TOLERANCE_MINUTES * 60,
+        bar_complete: now >= barEnd,
+      };
+      checkPrevious(item, CROSS_ASSET_MAX_GAP_DAYS, false);
+      items.push(item);
     }
     const others = items.filter((item) => !item.on_trading_date);
     if (others.length > 0) {
       notes.push(`These cross-asset items are dated differently from the trading date (${tradingDate}) because they trade in other time zones or the source has not updated them yet: ${others.map((item) => `${item.symbol} ${item.last_bar_date}`).join(', ')}. Give each with its own date and do not describe it as a move of ${tradingDate}.`);
     }
+    const notAtClose = items.filter((item) => item.trades_past_close || !item.bar_complete);
+    if (notAtClose.length > 0) {
+      const open = notAtClose.filter((item) => !item.bar_complete).map((item) => item.symbol);
+      const finished = notAtClose.filter((item) => item.bar_complete).map((item) => item.symbol);
+      notes.push(`These cross-asset figures are not readings at this market's close: ${[
+        ...(open.length > 0 ? [`${open.join(', ')}: the daily bar was still trading when the data was fetched, so the figure is the latest price at that time and will differ if fetched again`] : []),
+        ...(finished.length > 0 ? [`${finished.join(', ')}: the daily bar went on trading after this market closed, so the figure includes that later trading`] : []),
+      ].join('; ')}. Present them as readings as of the time the data was fetched, not as moves "at the close" or "on the day", and do not use them to explain the day's move in stocks.`);
+    }
     crossAsset = {
-      selection: `For each item, the latest daily bar that had been trading for at least ${CROSS_ASSET_LEAD_HOURS} hours when this market's session ended.`,
+      selection: `For each item, the latest daily bar that had been trading for at least ${CROSS_ASSET_LEAD_HOURS} hours when this market's session ended. trades_past_close and bar_complete say whether that bar's figure is a reading at this market's close.`,
       items,
     };
     sections.cross_asset = items.length > 0 ? { status: 'ok' } : { status: 'empty', reason: 'The source returned no cross-asset closes.' };
@@ -1025,7 +1151,7 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
       if (rules.lists[list] == null) lists[list] = { status: 'unavailable', reason_code: 'not_offered', reason: 'The data source has no such list for this market.' };
       else if (!outcome?.ok) lists[list] = { status: 'unavailable', reason_code: outcome?.code ?? 'internal', reason: outcome?.message ?? 'The list was not fetched.' };
       else {
-        const filtered = filterMovers(outcome.data, list, rules, market.timezone);
+        const filtered = filterMovers(outcome.data, list, rules, market.timezone, market.currency);
         lists[list] = filtered.items.length > 0
           ? { status: 'ok', ...filtered }
           : { status: 'empty', reason: 'No entry in the list passed the filters.', ...filtered };
@@ -1042,7 +1168,7 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
     }
     movers = {
       filters: {
-        description: `Kept: common stocks only; ${rules.listingRule}; price, change, volume and market value all present; market value of at least ${rules.minMarketCap} ${market.currency}; price times volume of at least ${rules.minTradedValue} ${market.currency}; traded on the newest date in the list. The first ${MOVERS_KEPT} that remain are given.`,
+        description: `Kept: common stocks only; ${rules.listingRule}; each stock once; price, change, volume and market value all present; quoted in ${market.currency}; market value of at least ${rules.minMarketCap} ${market.currency}; price times volume of at least ${rules.minTradedValue} ${market.currency}; traded on the newest date in the list. The first ${MOVERS_KEPT} that remain are given.`,
         min_market_cap: rules.minMarketCap,
         min_traded_value: rules.minTradedValue,
         currency: market.currency,
@@ -1064,6 +1190,13 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
     }
   }
 
+  if (longGaps.length > 0) {
+    notes.push(`For these items the latest change is measured across an unusually long gap between daily bars, longer than the longest ordinary closure this tool allows for: ${longGaps.join(', ')}. Either trading was halted for an exceptional time or the source is missing days. Give the two dates and do not call it a one-day move.`);
+  }
+  if (otherPrevious.length > 0) {
+    notes.push(`The benchmark's change on ${tradingDate} is measured from ${previousDate}, but these items are measured from another day, so the source is probably missing a daily bar for one side: ${otherPrevious.join(', ')}. Say so where their changes are compared with the benchmark's.`);
+  }
+
   missing.push({ field: 'breadth', reason: 'the data source has no count of advancing and declining stocks; the mover lists are not a measure of breadth' });
 
   return {
@@ -1075,8 +1208,10 @@ export function buildPack(code, inputs, { now = Math.floor(Date.now() / 1000) } 
       currency: market.currency,
       benchmark: benchmarkConfig.symbol,
       trading_date: tradingDate,
-      session_closed: !inProgress,
+      session_closed: state.closed,
+      provisional_close: state.provisional,
       data_as_of: isNum(benchmarkChart.meta.regularMarketTime) ? new Date(benchmarkChart.meta.regularMarketTime * 1000).toISOString() : null,
+      generated_at: new Date(now * 1000).toISOString(),
     },
     indices,
     benchmark_levels: benchmarkLevels(benchmarkConfig.symbol, benchmarkChart),
@@ -1137,6 +1272,9 @@ export async function run(argv, { fetchImpl = globalThis.fetch, sleep, now = Mat
   if (!options.market) throw new BriefError('usage', 'No market given.');
   const code = String(options.market).trim().toLowerCase();
   if (!MARKET_CODES.includes(code)) throw new BriefError('usage', `Unknown market "${options.market}". Use one of: ${MARKET_CODES.join(', ')}.`);
+  if (typeof fetchImpl !== 'function') {
+    throw new BriefError('runtime', `This script needs Node.js 18 or newer. This is Node.js ${process.version}, which has no built-in fetch.`);
+  }
   const market = MARKETS[code];
   const http = { fetchImpl: budgeted(fetchImpl), sleep };
 

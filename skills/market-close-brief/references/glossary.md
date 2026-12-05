@@ -178,11 +178,13 @@ Levels below the close are supports (支撑), levels above it resistances (压�
 | Value | English | 中文 |
 |---|---|---|
 | `not_a_stock` | not a common stock (a fund, for example) | 不是普通股（例如基金） |
-| `other_listing` | listed on another venue or market | 其他交易场所或市场的挂牌 |
+| `other_listing` | listed on another venue or market, or a second counter of the same stock (a Hong Kong renminbi counter) | 其他交易场所或市场的挂牌，或同一只股票的另一个柜台（港股人民币柜台） |
 | `incomplete` | price, change, volume or market value missing | 缺少价格、涨跌幅、成交量或市值 |
 | `wrong_direction` | moved the wrong way for the list | 涨跌方向与榜单不符 |
 | `small_company` | market value below the minimum | 市值低于门槛 |
 | `thin_trading` | traded value below the minimum | 成交额低于门槛 |
+| `duplicate` | the same code appeared earlier in the list | 同一代码在榜单中重复出现 |
+| `other_currency` | quoted in another currency than the market's | 报价币种与本市场货币不同 |
 | `stale` | last traded on an earlier day | 最后成交日早于榜单日期 |
 
 ## Section status
@@ -207,4 +209,11 @@ Levels below the close are supports (支撑), levels above it resistances (压�
 | year to date | 年初至今 |
 | advancing / declining sectors | 上涨 / 下跌板块 |
 | basis points | 基点 |
+| last at (session still open, or not known to have closed) | 最新报 |
+| just closed; figures may not be the final closing values | 刚收盘，数字可能还不是最终收盘值 |
+| not known whether the session has closed | 尚不能确认该交易日是否已收盘 |
+| as of the fetch (a figure that is not a reading at the close) | 截至取数时 |
+| still trading when the data was fetched | 取数时仍在交易 |
+| includes trading after this market closed | 含本市场收盘后的交易 |
+| fetched (time the data was fetched) | 取数时间 |
 | no data | 无数据 |

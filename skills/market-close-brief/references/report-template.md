@@ -36,11 +36,21 @@ One title line and one line of identification:
 <基准指数名>（<代码>）收于 <close>，<change_pct>%（<change_abs> 点）· <market.currency>
 ```
 
-- If `market.session_closed` is false, do not write "closed": say the session
-  is still open, that this is not a closing brief yet, and give the time of
-  the data (`market.data_as_of`).
-- If `market.trading_date` is not today's date where the user is, say which
-  day the brief covers.
+- `market.session_closed` is `true`, `false` or `null`. Write "closed" only
+  when it is `true`.
+  - `false`: say the session is still open, that this is not a closing brief
+    yet, and give the time of the data (`market.data_as_of`). Write "last at"
+    (最新报) instead of "closed at".
+  - `null`: the source did not say whether the session has closed. Say that
+    it is not known (尚不能确认该交易日是否已收盘), write "last at" instead of
+    "closed at", and give `market.data_as_of`.
+- If `market.provisional_close` is true, add a line directly under the
+  header: "The market has just closed; these figures may not be the final
+  closing values." (刚收盘，数字可能还不是最终收盘值。) Add that the day's volume
+  may not be out yet if `data_quality.missing` says so.
+- If `market.trading_date` is not the date in `market.generated_at`, say
+  which day the brief covers and when the data was fetched. Take the fetch
+  time from `market.generated_at`, never from your own idea of today's date.
 - If the user asked whether to buy or sell, answer that first in one or two
   sentences: this brief does not give buy or sell advice; here is the lean.
 
@@ -49,6 +59,12 @@ One title line and one line of identification:
 One paragraph: how the benchmark and the other indices closed, which sectors
 led and lagged, and anything in the cross-asset or news sections that stands
 out. Then the overall lean.
+
+A cross-asset item whose `trades_past_close` is true or whose `bar_complete`
+is false does not belong in this paragraph as part of the day's story: its
+figure is not a reading at the close (see section 5). If you mention one
+here at all, say it is a reading as of the time the data was fetched, and do
+not offer it as a reason for the day's move in stocks.
 
 State the lean as **bullish-leaning / neutral / bearish-leaning**
 (偏多 / 中性 / 偏空) with **low / medium / high** confidence, and one
@@ -105,16 +121,34 @@ code, name, price, change and volume. Market value may be added.
 
 ## 5. Cross-asset · 跨资产
 
-From `cross_asset.items`: a table with name, close, change and **the date of
-each item** (`last_bar_date`).
+From `cross_asset.items`: a table with name, level, change, **the date of
+each item** (`last_bar_date`) and what moment the figure belongs to.
 
 - Items whose `on_trading_date` is false moved on a different day from the
   market: put the date beside them and do not call the move "today's". For an
   Asian or Australian market, the US items are the previous US session.
+- Items whose `trades_past_close` is true or whose `bar_complete` is false
+  are not readings at this market's close, even when their date is the
+  trading date. Currencies, the dollar index, futures and crypto trade around
+  the clock, so their daily bar runs on after the stock market has closed.
+  For each such item:
+  - mark it in the table as "as of the fetch" (截至取数时) and give the fetch
+    time once, from `market.generated_at`;
+  - do not write "at the close", "closed at", "on the day", "today" (收盘时、
+    收于、当日、今日) for it. Write that it stood at the level, and was up or
+    down by the change from its previous daily bar, when the data was
+    fetched;
+  - if `bar_complete` is false, say the bar was still trading and the figure
+    will differ if the data is fetched again; if it is true, say the figure
+    includes trading after this market closed.
+- Items with `trades_past_close` false and `bar_complete` true are final
+  figures of a finished session and need no such mark.
 - For an item of kind `yield`, give the level in percent and the change in
   basis points (`change_abs` times 100), not as a percentage change.
 - You may say which moves sit alongside the market's day (for example a
-  weaker currency on a down day). Do not claim that one caused the other.
+  higher volatility index on a down day). Do not claim that one caused the
+  other, and do not do even that with an item that is not a reading at the
+  close.
 
 ## 6. News · 消息面
 
@@ -154,14 +188,15 @@ Three to five items, each a fact or a level from the data pack: the nearest
 support and resistance, a moving average the close is near, a sector or
 cross-asset move that stood out, an index that parted from the others.
 Say what each level is. No forecasts, no "likely to", no events that are not
-in the data pack.
+in the data pack. A cross-asset item that is not a reading at the close
+(section 5) keeps its "as of the fetch" wording here too.
 
 ## Closing lines (always)
 
 Data notes, then the disclaimer:
 
 ```
-Data: Yahoo Finance, fetched <today>; trading date <market.trading_date><, session still in progress>.
+Data: Yahoo Finance, fetched <market.generated_at, as a date and time in UTC>; trading date <market.trading_date><, session still in progress | , just closed: figures may not be final | , not known whether the session has closed>.
 Index figures are computed by this tool from daily closes. Market breadth (advancing and declining stocks) is not available from this source.
 <any data_quality.notes not already mentioned; sections that were unavailable and why>
 
@@ -173,7 +208,7 @@ Data may be delayed, incomplete or wrong. Check important figures against offici
 中文：
 
 ```
-数据来源：Yahoo Finance，取数时间 <今天>；交易日 <market.trading_date><，该交易日尚未收盘>。
+数据来源：Yahoo Finance，取数时间 <market.generated_at，写成 UTC 的日期和时间>；交易日 <market.trading_date><，该交易日尚未收盘 | ，刚收盘，数字可能还不是最终收盘值 | ，尚不能确认该交易日是否已收盘>。
 指数相关数字由本工具根据日线收盘价自行计算。该数据源不提供市场宽度（上涨、下跌家数）。
 <尚未提到的 data_quality.notes；未能取得的部分及原因>
 
@@ -182,7 +217,8 @@ Data may be delayed, incomplete or wrong. Check important figures against offici
 ```
 
 `breadth` in the data pack is always null; the second line above is how the
-brief says so.
+brief says so. The fetch time is `market.generated_at` (for example
+2025-04-19 00:30 UTC); the data pack is the only source for it.
 
 ## Information from outside the data pack
 

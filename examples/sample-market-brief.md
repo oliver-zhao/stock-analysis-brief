@@ -10,7 +10,7 @@ S&P 500 (^GSPC) closed at 1218.22, -0.75% (-9.19 points) · USD
 
 ## 1. Overview
 
-US stocks closed lower. The S&P 500 fell 0.75% to 1218.22, the Dow Jones Industrial Average 0.48% and the Nasdaq Composite 0.26%; the small-company Russell 2000 fell most, 1.06%. Sector funds were split: 6 advanced, 4 declined and 1 was unchanged, with Consumer Staples (+1.08%) in front and Energy (-0.76%) at the back. The benchmark fell while more sectors rose than fell, so the two do not tell one story. The dollar index lost 1.18% and oil gained 1.38%.
+US stocks closed lower. The S&P 500 fell 0.75% to 1218.22, the Dow Jones Industrial Average 0.48% and the Nasdaq Composite 0.26%; the small-company Russell 2000 fell most, 1.06%. Sector funds were split: 6 advanced, 4 declined and 1 was unchanged, with Consumer Staples (+1.08%) in front and Energy (-0.76%) at the back. The benchmark fell while more sectors rose than fell, so the two do not tell one story. The VIX volatility index rose 1.12% to 14.4.
 
 Overall lean: **neutral, medium confidence.** The S&P 500 is still above its 20-, 50- and 200-day averages and 1.23% below its 52-week high, but it fell on the day, small companies are in a downtrend, and the headlines do not point one way.
 
@@ -80,23 +80,27 @@ Made-up Alpha Inc. rose after raising its outlook, according to a headline in se
 
 ## 5. Cross-asset
 
-| Item | Date | Level | Change |
-|---|---|---|---|
-| VIX volatility index | 2025-04-18 | 14.4 | +1.12% |
-| US 10-year Treasury yield | **2025-04-17** | 3.31% | +3 basis points |
-| US Dollar Index | 2025-04-18 | 113.31 | -1.18% |
-| WTI crude oil, front-month future | 2025-04-18 | 57.48 | +1.38% |
-| Gold, front-month future | 2025-04-18 | 1634.77 | +0.42% |
-| Copper, front-month future | 2025-04-18 | 3.17 | +1.28% |
-| Bitcoin (USD) | 2025-04-18 | 19612.54 | +0.63% |
+| Item | Date | Level | Change | What the figure is |
+|---|---|---|---|---|
+| VIX volatility index | 2025-04-18 | 14.4 | +1.12% | Close of the session |
+| US 10-year Treasury yield | **2025-04-17** | 3.31% | +3 basis points | Close of the session of 2025-04-17 |
+| US Dollar Index | 2025-04-18 | 113.31 | -1.18% | As of the fetch; still trading |
+| WTI crude oil, front-month future | 2025-04-18 | 57.48 | +1.38% | As of the fetch; still trading |
+| Gold, front-month future | 2025-04-18 | 1634.77 | +0.42% | As of the fetch; still trading |
+| Copper, front-month future | 2025-04-18 | 3.17 | +1.28% | As of the fetch; still trading |
+| Bitcoin (USD) | 2025-04-18 | 19612.54 | +0.63% | As of the fetch; includes trading after the US close |
 
-The Treasury yield figure is from 2025-04-17, the day before this session, and is not a move of 2025-04-18. The weaker dollar and firmer oil, gold and copper sat alongside the day's fall in stocks; the data does not say that one caused the other.
+The Treasury yield figure is from 2025-04-17, the day before this session, and is not a move of 2025-04-18.
+
+The dollar index, the three futures and bitcoin trade around the clock, so their figures are not readings at the US close. They are given as they stood when the data was fetched (2025-04-19 00:30 UTC), each measured from its previous daily bar. The dollar index and the futures were still trading then and will read differently if the data is fetched again; bitcoin's daily bar had ended, hours after stocks closed. None of them is offered as a reason for the day's move in stocks.
+
+The VIX, which is a reading at the close, rose on a day the benchmark fell; the data does not say that one caused the other.
 
 ## 6. News
 
-- 2025-04-18 17:50, news.example: stocks closed lower as technology shares slid. This matches the sector table, where Technology fell 0.4%. [link](https://www.news.example/articles/market-wrap.html)
-- 2025-04-17 22:50, wire.example: the central bank held rates and signalled patience. [link](https://wire.example/2/rates-on-hold)
-- 2025-04-18 15:50, news.example: Made-up Alpha jumped after raising its outlook; it is the top gainer in section 4. [link](https://www.news.example/articles/alpha-outlook.html)
+- 2025-04-18 19:30, news.example: stocks closed lower as technology shares slid. This matches the sector table, where Technology fell 0.4%. [link](https://www.news.example/articles/market-wrap.html)
+- 2025-04-18 00:30, wire.example: the central bank held rates and signalled patience. [link](https://wire.example/2/rates-on-hold)
+- 2025-04-18 17:30, news.example: Made-up Alpha jumped after raising its outlook; it is the top gainer in section 4. [link](https://www.news.example/articles/alpha-outlook.html)
 
 One recent headline is a general article about funds and one is a week old; neither is used.
 
@@ -128,13 +132,13 @@ The trend reading and the day disagree: the index fell 0.75% yet remains in a st
 - 1233.33 is both the 3-month and the 52-week high, 1.24% above the close.
 - The Russell 2000 closed at 458.26, 0.22% above its 52-week low, while the S&P 500 is 1.23% below its 52-week high: large and small companies have parted.
 - More sectors rose than fell on a day the benchmark fell.
-- The dollar index fell 1.18% in one day.
+- The VIX closed at 14.4, up 1.12% on a day the benchmark fell.
 
 ---
 
-Data: Yahoo Finance, fetched 2025-04-18; trading date 2025-04-18.
+Data: Yahoo Finance, fetched 2025-04-19 00:30 UTC; trading date 2025-04-18.
 Index figures are computed by this tool from daily closes. Market breadth (advancing and declining stocks) is not available from this source.
-Sector figures are Select Sector SPDR exchange-traded funds used as proxies, not official sector indices. The Treasury yield is dated 2025-04-17.
+Sector figures are Select Sector SPDR exchange-traded funds used as proxies, not official sector indices. The Treasury yield is dated 2025-04-17. The dollar index, oil, gold, copper and bitcoin figures are as of the fetch, not readings at the close.
 
 This brief is generated from public market data for information only.
 It is not investment advice and not a recommendation to buy or sell any security.

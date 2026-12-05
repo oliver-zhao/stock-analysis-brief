@@ -12,7 +12,9 @@ import * as stock from '../skills/stock-analysis-brief/scripts/stock.mjs';
 const text = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const chartJson = JSON.parse(text('synthetic-chart.json'));
 const marketJson = JSON.parse(text('synthetic-market.json'));
+const australianJson = JSON.parse(text('synthetic-market-au.json'));
 const bars = stock.parseChart(chartJson).bars;
+const lastTimestamp = chartJson.chart.result[0].timestamp.at(-1);
 const close = bars.map((b) => b.close), high = bars.map((b) => b.high), low = bars.map((b) => b.low);
 
 // Functions that must behave the same in both scripts, each with the inputs
@@ -35,8 +37,13 @@ const SAME = {
   parseChart: [
     [chartJson],
     ...Object.values(marketJson.charts).map((json) => [json]),
+    // Bars stamped on the previous UTC day, the latest day as an empty row and a row at the quote's time.
+    ...Object.values(australianJson.charts).map((json) => [json]),
     [withLastClose(null, { regularMarketPrice: 123.45 })], // empty close filled from the same day's quote
     [withLastClose(null, { regularMarketPrice: 123.45, regularMarketTime: 1 })], // quote from another day: not used
+    [withLastClose(null, { regularMarketPrice: 123.45, regularMarketTime: lastTimestamp + 86400 })], // quote from the day after: not used
+    [withLastClose(null, { regularMarketPrice: 123.45, regularMarketTime: lastTimestamp - 60 })], // same day, but older than the bar: not used
+    [withLastClose(null, { regularMarketPrice: 123.45, regularMarketTime: lastTimestamp + 60 })],
     [withLastClose(null, { regularMarketPrice: null })],
     [{ chart: { result: [{ meta: { symbol: 'X' } }], error: null } }],
   ],
@@ -173,5 +180,14 @@ test('both scripts fail with the same kind of error', () => {
     assert.ok(error instanceof Error);
     assert.deepEqual([error.name, error.code, error.message], ['BriefError', 'network', 'x']);
   }
-  for (const [code, status] of Object.entries(market.EXIT_CODES)) assert.equal(stock.EXIT_CODES[code], status, code);
+  // The exit codes agree wherever both scripts have the failure. Two differences
+  // are intended: only the stock script can be asked for an unsupported market,
+  // and only the market script checks that the runtime has fetch (exit 6). The
+  // stock script is a published skill and gets that check separately.
+  const shared = Object.keys(market.EXIT_CODES).filter((code) => code in stock.EXIT_CODES);
+  assert.deepEqual(shared, ['usage', 'not_found', 'network', 'rate_limited', 'auth', 'insufficient_data']);
+  for (const code of shared) assert.equal(stock.EXIT_CODES[code], market.EXIT_CODES[code], code);
+  assert.deepEqual(Object.keys(market.EXIT_CODES).filter((code) => !(code in stock.EXIT_CODES)), ['runtime']);
+  assert.deepEqual(Object.keys(stock.EXIT_CODES).filter((code) => !(code in market.EXIT_CODES)), ['unsupported']);
+  assert.ok(!Object.values(stock.EXIT_CODES).includes(market.EXIT_CODES.runtime));
 });

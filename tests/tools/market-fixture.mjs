@@ -12,8 +12,8 @@ export const fixture = JSON.parse(text('synthetic-market.json'));
 export const BENCHMARK = '^GSPC';
 export const benchmarkChart = () => market.parseChart(structuredClone(fixture.charts[BENCHMARK]));
 export const lastBar = benchmarkChart().bars.at(-1);
-/** A moment after the fixture's last session has closed. */
-export const NOW = lastBar.t + 30000;
+/** Three and a half hours after the fixture's last session closed: the close is settled by then. */
+export const NOW = lastBar.t + 23400 + 12600;
 
 const HOUR = 3600;
 export const pubDate = (hoursAgo, now = NOW) => new Date((now - hoursAgo * HOUR) * 1000).toUTCString();
@@ -37,6 +37,31 @@ export function usInputs() {
 export const usPack = (change = (inputs) => inputs, options = {}) => {
   const inputs = usInputs();
   return market.buildPack('us', change(inputs) ?? inputs, { now: NOW, ...options });
+};
+
+// The Australian-shaped fixture: see tests/tools/make-synthetic-market-au.mjs.
+export const auFixture = JSON.parse(text('synthetic-market-au.json'));
+export const auChart = () => market.parseChart(structuredClone(auFixture.charts['^AXJO']));
+/** The scheduled start and end of the Australian fixture's last session, and the time of its last quote. */
+export const AU = (() => {
+  const { meta } = auChart();
+  return { start: meta.currentTradingPeriod.regular.start, end: meta.currentTradingPeriod.regular.end, quoteTime: meta.regularMarketTime };
+})();
+/** Three hours after the Australian fixture's session ended. */
+export const AU_NOW = AU.end + 3 * HOUR;
+
+export function auInputs() {
+  return {
+    charts: Object.fromEntries(Object.entries(auFixture.charts).map(([symbol, json]) => [symbol, ok(market.parseChart(structuredClone(json)))])),
+    spark: ok(market.parseSpark(structuredClone(auFixture.spark))),
+    movers: Object.fromEntries(Object.entries(auFixture.screeners).map(([list, json]) => [list, ok(market.parseScreener(structuredClone(json)))])),
+    news: ok(market.parseNews(newsXml(AU_NOW), { now: AU_NOW, gmtOffsetSeconds: 39600 })),
+  };
+}
+
+export const auPack = (change = (inputs) => inputs, options = {}) => {
+  const inputs = auInputs();
+  return market.buildPack('au', change(inputs) ?? inputs, { now: AU_NOW, ...options });
 };
 
 export function respond(status, body) {
@@ -86,8 +111,14 @@ export function healthyAnswer(url) {
   // The fixture's tickers are US-style; give them the form of the market asked for.
   const id = route.slice(5);
   const body = structuredClone(fixture.screeners[LIST_KIND(id)]);
-  const local = { au: (q) => `${q.symbol}.AX`, hk: (q, i) => `${9001 + i}.HK`, cn: (q, i) => `${600001 + i}.SS` }[id.split('_').at(-1)];
-  if (local) body.finance.result[0].quotes.forEach((q, i) => { if (!q.symbol.includes('.')) q.symbol = local(q, i); });
+  const code = id.split('_').at(-1);
+  const local = { au: (q) => `${q.symbol}.AX`, hk: (q, i) => `${9001 + i}.HK`, cn: (q, i) => `${600001 + i}.SS` }[code];
+  if (local) {
+    body.finance.result[0].quotes.forEach((q, i) => {
+      if (!q.symbol.includes('.')) q.symbol = local(q, i);
+      q.currency = market.MARKETS[code].currency;
+    });
+  }
   return respond(200, body);
 }
 

@@ -60,13 +60,14 @@ non-zero:
 
 | Exit | Meaning | What to do |
 |---|---|---|
+| 1 | Unexpected error inside the script | Tell the user and pass on the error text; this needs a fix to the skill. Do not retry |
 | 2 | Bad input: no market, or one that is not us, au, hk or cn | Fix the market code, or tell the user the market is not supported |
 | 3 | The data source no longer knows the market's benchmark index | Tell the user; this needs a fix to the skill |
-| 4 | Network failure or rate limiting | Wait a minute and try once more, then tell the user |
+| 4 | Network failure, rate limiting, or the data source refusing the request | Wait a minute and try once more, then tell the user |
 | 5 | The data source returned fewer than two daily bars for the benchmark index | Tell the user the day's change cannot be measured right now |
+| 6 | This Node.js is older than version 18 | Tell the user that this skill needs Node.js 18 or newer (https://nodejs.org) and stop. Do not retry |
 
-If `node` is missing or older than version 18, tell the user that this skill
-needs Node.js 18 or newer (https://nodejs.org) and stop. Do not try to
+If `node` is missing, tell the user the same thing and stop. Do not try to
 reproduce the data some other way.
 
 ### 3. Check what you got
@@ -77,9 +78,17 @@ Before writing, read these parts of the data pack:
   benchmark index's latest daily bar, which is not today's date when the
   market is closed for a weekend or holiday or has not opened yet. Always
   state it.
-- `market.session_closed`: if false, the session is still open. Say at the
-  top that this is not a closing brief yet and that the figures are as of
-  `market.data_as_of`.
+- `market.session_closed` has three values. `true`: the session has closed.
+  `false`: it is still open; say at the top that this is not a closing brief
+  yet and that the figures are as of `market.data_as_of`. `null`: the source
+  did not say, so it is not known; say that at the top, do not write
+  "closed", and give `market.data_as_of`. Treat anything other than `true` as
+  not closed.
+- `market.provisional_close`: if true, the session has only just closed or
+  the latest quote is from before its end. Say at the top that the market has
+  just closed and the figures may not be the final closing values.
+- `market.generated_at`: when the script ran (UTC). Use it wherever the brief
+  says when the data was fetched; do not use your own idea of today's date.
 - `data_quality.sections`: each of `indices`, `sectors`, `cross_asset`,
   `movers` and `news` is `ok`, `empty`, `unavailable` or `not_requested`.
   Each mover list has its own `status` as well.
@@ -87,7 +96,8 @@ Before writing, read these parts of the data pack:
   breadth is always there: the source has no count of advancing and declining
   stocks.
 - `data_quality.notes`: caveats that must be carried into the brief, such as
-  items dated differently from the trading date, sector figures that are fund
+  items dated differently from the trading date, cross-asset figures that
+  are not readings at the market's close, sector figures that are fund
   proxies, or an index whose change is the source's own quote figure.
 
 The full field list is in [references/data-pack.md](references/data-pack.md).
@@ -121,8 +131,8 @@ These hold for every brief.
    (`change_pct`, `performance_pct`).
 2. **Name what you are looking at.** The first lines state the market, the
    trading date, the benchmark index with its close and change, and whether
-   the session has closed, so the user can catch a wrong market or a stale
-   day.
+   the session has closed (closed, just closed and provisional, still open,
+   or not known), so the user can catch a wrong market or a stale day.
 3. **Tie news claims to headlines.** Every statement about news refers to a
    specific item in `news.items`. Do not give a reason for the day's move
    unless a headline states it; if no headline explains the move, say that
@@ -150,10 +160,16 @@ These hold for every brief.
    while most sectors fell, or two indices carry different dates, say so
    instead of smoothing it into one story.
 8. **Keep the caveats.** Give each cross-asset item with its own date and do
-   not call a move from another day "today's". Carry over the relevant
-   `data_quality.notes`, say which sector figures are fund proxies and which
-   index changes are the source's own quote figures, and end with the
-   disclaimer and data source lines from the template.
+   not call a move from another day "today's". A cross-asset item whose
+   `trades_past_close` is true or whose `bar_complete` is false is not a
+   reading at this market's close: currencies, futures and crypto trade
+   around the clock, so the figure runs past the close and, while the bar is
+   open, changes with every fetch. Present such an item as a reading as of
+   the time the data was fetched, never as a move "at the close" or "on the
+   day", and keep it out of the overview's account of why stocks moved.
+   Carry over the relevant `data_quality.notes`, say which sector figures are
+   fund proxies and which index changes are the source's own quote figures,
+   and end with the disclaimer and data source lines from the template.
 
 ## If the user wants only the data
 

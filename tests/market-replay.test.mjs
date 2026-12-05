@@ -107,7 +107,10 @@ test('replay cn: the lists the source does not offer are not asked for', async (
 
 test('replay au: only ASX listings pass, and the iron ore gap is declared', async () => {
   const quotes = structuredClone(fixture.screeners.actives);
-  for (const q of quotes.finance.result[0].quotes) q.symbol = q.symbol === 'FAKES' ? 'FAKES.XA' : `${q.symbol}.AX`;
+  for (const q of quotes.finance.result[0].quotes) {
+    q.symbol = q.symbol === 'FAKES' ? 'FAKES.XA' : `${q.symbol}.AX`;
+    q.currency = 'AUD';
+  }
   const { pack } = await replay(['au'], { 'list:most_actives_au': respond(200, quotes) });
   assert.deepEqual(pack.movers.actives.items.map((i) => i.symbol), ['FAKET.AX', 'FAKEQ.AX', 'FAKEJ.AX', 'FAKEO.AX', 'FAKEA.AX']);
   assert.equal(pack.movers.actives.dropped.other_listing, 1);
