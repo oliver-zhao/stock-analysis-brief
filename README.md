@@ -66,7 +66,7 @@ A full brief has a header and eight sections. See a
 | 2. Major indices | Close, change, performance over 5 days, 1 month, 3 months, the year to date and 1 year, distance from the 52-week high |
 | 3. Sectors | How many sectors rose and fell, and each one's change on the day, over 5 days and over 1 month |
 | 4. Movers | Top gainers, top losers and most active stocks, after filtering out small and thinly traded ones |
-| 5. Cross-asset | Volatility, bond yield, dollar, currencies and commodities that matter to the market, each with its own date |
+| 5. Cross-asset | Volatility, bond yield, dollar, currencies and commodities that matter to the market, each with its own date and marked when the figure is not a reading at the market's close |
 | 6. News | Headlines about the market, with date, publisher and link |
 | 7. Benchmark technicals | The benchmark against its 20-, 50- and 200-day averages, RSI(14), 52-week range, relative volume, nearest levels |
 | 8. What to watch | A few levels and facts from the data. No forecasts |
@@ -120,7 +120,8 @@ For a market close brief, name the market:
 - One market per brief: US, Australia, Hong Kong or mainland China.
 - It is a brief on a session that has closed. Asked while the market is still
   open, it says so and marks the figures as partial; it is not a live quote
-  service.
+  service. Asked within two hours of the close, it says the market has just
+  closed and that the figures may not be the final closing values.
 - If the agent does not pick the skill up by itself, name it: "use the
   market-close-brief skill".
 - A question about one stock goes to `stock-analysis-brief`; a question about
@@ -263,6 +264,9 @@ the other, so a skill still works when its folder is copied alone.
 
 - `stock.mjs` contacts only `query1.finance.yahoo.com`, `query2.finance.yahoo.com`, `fc.yahoo.com` and `feeds.finance.yahoo.com`.
 - `market.mjs` contacts only `query1.finance.yahoo.com`, `query2.finance.yahoo.com` and `feeds.finance.yahoo.com`.
+- Both follow redirects, as `fetch` does by default, so the two lists above
+  hold as long as Yahoo does not redirect a request to another host. None was
+  seen in testing.
 - One stock analysis normally makes 5 requests (price history 1, fundamentals 3,
   news 1). Failed steps are retried; the worst case is 11.
 - One market brief normally makes 8 or 9 requests (index history 3 to 5,
@@ -303,7 +307,8 @@ one line, `--help` lists them. Its output is described in
   switched on, and start a new session after installing.
 - **"node: command not found", or the agent says Node.js is missing.** Install
   Node.js 18 or newer and make sure `node --version` works in the same
-  environment the agent runs commands in.
+  environment the agent runs commands in. On an older Node.js `market.mjs`
+  stops with `error[runtime]` and exit code 6.
 - **"Could not reach ... yahoo.com".** The script needs direct access to
   Yahoo Finance, which is not reachable from every network (Yahoo withdrew its services from
   mainland China in 2021). It does not use
@@ -350,9 +355,18 @@ For market close briefs in particular:
 - **Mover lists are filtered, and thinner for mainland China.** Stocks below
   a market value and a traded value are left out; the thresholds are printed
   in the brief. For mainland China the source has only a most-active list.
-- **Cross-asset items keep their own dates.** For an Asian or Australian
-  market the US figures are from the previous US session. There is no iron
-  ore price: the source's series was not reliable.
+- **Cross-asset items keep their own dates, and some are not closing
+  figures.** For an Asian or Australian market the US figures are from the
+  previous US session. Currencies, the dollar index, futures and bitcoin
+  trade around the clock: their figure is the one at the time the data was
+  fetched, it includes trading after the stock market closed, and it changes
+  if you ask again later. The brief marks these and does not use them to
+  explain the day. There is no iron ore price: the source's series was not
+  reliable.
+- **Just after a close the figures may not be final.** The script goes by the
+  clock and the session hours the source reports; the source's own quote can
+  lag. For two hours after the scheduled close the brief says so. How large
+  the lag is in practice has not been measured.
 - **Index volume is patchy.** Where the source gives none, has not published
   the day's figure yet, mixes units, or repeats another index's figures (it
   does for the Russell 2000), the brief leaves relative volume out and says
